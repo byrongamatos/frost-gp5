@@ -78,6 +78,8 @@ def apply(stage,source):
                 '        if (stat & 0x10u) cen.mic_err++;\n        if (cen.role) { for (unsigned j = 0; j < 7u; j++) if (stat & (1u << j)) cen.dbg_stat[j]++; if (!(stat & 0x7Fu)) cen.dbg_stat[7]++; }\n        if (stat & 0x1Eu) { ble.rx_err++; continue; }')
             s=replace(s,'    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */',
                 '    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */\n    if (cen.role && cid != 4 && cen_l2cap(cid, p + 4, plen)) return;')
+            s=replace(s,'    if (lst_n && lst[lst_n - 1u] < TXD_EMPTY && empty_busy != 3u) {',
+                '    if (lst_n && lst[lst_n - 1u] < TXD_EMPTY && empty_busy != 3u && !(cen.role && (cen.dbg_cfg[7] & 8u) && (EM16(CS_CONN + C_LINK) & 0x200u))) {')
             s=replace(s,'    if (st & (1u << 5)) ble.errors++;',
                 '    if (st & (1u << 5)) { uint32_t e = R32(BLE + 0x60); ble.errors++; cen.errors |= (uint16_t)e; if (e & 0xF0u) cen.fault = 1; }')
             s=replace(s,'        return;                                                 /* commands, confirmations: nothing to answer */',
