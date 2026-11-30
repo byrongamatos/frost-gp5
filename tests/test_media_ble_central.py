@@ -61,7 +61,7 @@ class CentralTests(unittest.TestCase):
         c=self.lib;c.start()
         self.assertEqual((self.g(STATE),c.em16(CS1)),(3,0xF009))
         self.assertEqual((c.em16(CS1+0x14),c.em16(CS1+0x16),c.em16(TXD0+2)),(0x8010,TXD0,3|1<<6|12<<8))
-        self.assertEqual((self.g(SCS),self.g(SLOT)),(CS1,1020))
+        self.assertEqual((self.g(SCS),self.g(SLOT)),(CS1,1024))
         c.advert(ADV,len(ADV),0x00);self.assertEqual(self.g(HAVE),0)       # no name in its ADV_IND
         other=bytes([9,8,7,6,5,4,9,9])+b'Spark 40';c.advert(other,len(other),0x04);self.assertEqual(self.g(HAVE),0)
         c.advert(RSP,len(RSP),0x04);self.assertEqual((self.g(HAVE),self.g(TARGET),self.g(ADVS)),(1,1,3))

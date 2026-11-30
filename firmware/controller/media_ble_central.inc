@@ -11,7 +11,9 @@
 enum { FROST_BLE_OFF, FROST_BLE_PERIPHERAL, FROST_BLE_CONTROLLER };
 enum { CEN_ATT_IDLE, CEN_ATT_SERVICE, CEN_ATT_CHAR, CEN_ATT_DESC, CEN_ATT_ENABLE, CEN_ATT_READY, CEN_ATT_FAILED };
 #define CEN_SCAN_WIN 16u                 /* slots the receiver is open in a scanning or initiating event (10 ms) */
-#define CEN_SCAN_PERIOD 20u              /* slots from one such event to the next */
+#define CEN_SCAN_PERIOD 24u              /* slots from one such event to the next: 5 ms between them. With 2.5 ms the
+                                          * next one was sometimes armed too late for the core, which then stops
+                                          * for good (BLE + 0x60 bit 6, about once a minute) */
 #define CEN_INTERVAL 12u                 /* connection interval, 1.25 ms units: 15 ms (BLE-MIDI asks for 15 or less) */
 #define CEN_WINSIZE 8u                   /* transmit window, 1.25 ms units: the longest allowed */
 #define CEN_TIMEOUT 200u                 /* supervision time-out, 10 ms units */
@@ -177,7 +179,7 @@ static void cen_schedule(uint32_t after)
     cen.role = 0;
     if (ble.state != BLE_SCANNING && ble.state != BLE_INITIATING) cen_scan_start();
     next = (after + CEN_SCAN_PERIOD) & SLOT_MASK;
-    if (slot_diff(next, slot_now()) < 3) next = (slot_now() + 4u) & SLOT_MASK;
+    if (slot_diff(next, slot_now()) < 5) next = (slot_now() + 6u) & SLOT_MASK;
     EM16(CS_SCAN + C_FCNTOFF) = 0;
     EM16(CS_SCAN + C_EVTCNT) = (uint16_t)ble.events;
     (void)schedule(next, CS_SCAN);
