@@ -7,7 +7,7 @@
  * Format codes and initiator fields follow the RivieraWaves BLE core's public register headers. */
 #ifdef FROST_BLE_CENTRAL_DECLARATIONS
 
-enum { FROST_BLE_OFF, FROST_BLE_PERIPHERAL, FROST_BLE_CONTROLLER, FROST_BLE_CONTROLLER_ACTIVE };
+enum { FROST_BLE_OFF, FROST_BLE_PERIPHERAL, FROST_BLE_CONTROLLER };
 enum { CEN_ATT_IDLE, CEN_ATT_SERVICE, CEN_ATT_CHAR, CEN_ATT_DESC, CEN_ATT_ENABLE, CEN_ATT_READY, CEN_ATT_FAILED };
 enum { CFG_SCAN_WIN, CFG_SCAN_PERIOD, CFG_INIT_FORMAT, CFG_INTERVAL, CFG_WINSIZE, CFG_WINOFFSET, CFG_IRQ_DELAY,
        CFG_AIM, CFG_SWEEP, CFG_CS_WINOFFSET, CFG_PEER_AT, CFG_PEER_TYPE_AT, CFG_FLAGS, CFG_TIMEOUT, CFG_CNTL_HIGH,
@@ -16,14 +16,17 @@ enum { CFG_SCAN_WIN, CFG_SCAN_PERIOD, CFG_INIT_FORMAT, CFG_INTERVAL, CFG_WINSIZE
 #define CEN_FLAG_CS_INTERVAL 2u          /* the initiating CS also gets the connection interval (CS + 0x1C) */
 #define CEN_FLAG_NO_CONNECT 4u           /* scan only: never initiate (diagnostics) */
 #define CEN_FLAG_EMPTY_TX 8u             /* keep an empty packet chained in every central event */
+#define CEN_FLAG_FIXED_MAP 16u           /* never change the channel map */
+#define CEN_MAP_WINDOW (37u * 16u)       /* events between looks at the channels: each used about 16 times */
+#define CEN_MAP_MIN 20u                  /* channels always kept */
 #define CEN_ADV_N 8u
 #define CEN_TRACE_N 128u
 
 static unsigned frost_ble_mode;          /* FROST_BLE_* */
 static uint16_t cen_cfg[CFG_N] = {
     [CFG_SCAN_WIN] = 16, [CFG_SCAN_PERIOD] = 20, [CFG_INIT_FORMAT] = 0x0F, [CFG_INTERVAL] = 12, [CFG_WINSIZE] = 8,
-    [CFG_WINOFFSET] = 0, [CFG_IRQ_DELAY] = 60, [CFG_AIM] = 5000, [CFG_SWEEP] = 0, [CFG_CS_WINOFFSET] = 10,
-    [CFG_PEER_AT] = 0x26, [CFG_PEER_TYPE_AT] = 0x2C, [CFG_FLAGS] = 0, [CFG_TIMEOUT] = 200, [CFG_CNTL_HIGH] = 0xF000,
+    [CFG_WINOFFSET] = 0, [CFG_IRQ_DELAY] = 60, [CFG_AIM] = 1250, [CFG_SWEEP] = 0, [CFG_CS_WINOFFSET] = 10,
+    [CFG_PEER_AT] = 0x26, [CFG_PEER_TYPE_AT] = 0x2C, [CFG_FLAGS] = CEN_FLAG_HW_OFFSET, [CFG_TIMEOUT] = 200, [CFG_CNTL_HIGH] = 0xF000,
     [CFG_MASTER_RXWIN] = 0 };
 static struct {
     uint8_t role;                        /* 1 while the connection is ours as the central */
@@ -38,6 +41,12 @@ static struct {
     uint32_t early[4];                   /* the link's first 128 events: bit set = a packet came back */
     uint16_t err_type;                   /* the core's error types seen (BLE + 0x60) */
     uint8_t fault;                       /* the core reported an error: restart it from the main loop */
+    uint8_t known;                       /* peer is a controller that linked before: scan passively, by address */
+    uint8_t fails;                       /* connections in a row that never got going */
+    uint8_t ch_n[37], ch_ok[37];         /* this window: events on each channel, and those answered */
+    uint16_t ch_events;
+    uint8_t map[5], map_valid;           /* the channel map learned: the next connection starts with it */
+    uint8_t new_map[5], map_pending; uint16_t map_instant; uint16_t map_changes;
     uint16_t recoveries;
     struct { uint8_t addr[6], flags, rssi, ch, count, name[8]; } adv[CEN_ADV_N];
     uint32_t trace[CEN_TRACE_N], trace_n;
@@ -110,7 +119,7 @@ static void cen_scan_setup(unsigned format)
 
 static void cen_scan_start(void)
 {
-    unsigned active = frost_ble_mode == FROST_BLE_CONTROLLER_ACTIVE;
+    unsigned active = !cen.known;                               /* its name is in the scan response */
     cen_scan_setup(active ? 0x09u : 0x08u);
     if (active) {                                               /* SCAN_REQ: the core fills in both addresses */
         EM16(TXD(TXD_REQ) + 2) = (uint16_t)(3u | 1u << 6 | 12u << 8);
@@ -146,8 +155,8 @@ static void cen_init_start(void)
     EM8(b + 10) = (uint8_t)iv; EM8(b + 11) = (uint8_t)(iv >> 8);
     EM8(b + 12) = 0; EM8(b + 13) = 0;                           /* latency */
     EM8(b + 14) = (uint8_t)to; EM8(b + 15) = (uint8_t)(to >> 8);
-    for (i = 0; i < 4u; i++) EM8(b + 16u + i) = 0xFF;           /* all 37 data channels */
-    EM8(b + 20) = 0x1F;
+    if (!cen.map_valid) { for (i = 0; i < 4u; i++) cen.map[i] = 0xFF; cen.map[4] = 0x1F; }   /* all 37 data channels */
+    for (i = 0; i < 5u; i++) EM8(b + 16u + i) = cen.map[i];
     EM8(b + 21) = (uint8_t)hop;                                 /* sleep clock accuracy 0: 251..500 ppm */
     EM16(TXD(TXD_REQ) + 2) = (uint16_t)(5u | 1u << 6 | (cen.peer_type & 1u) << 7 | 34u << 8);
     EM16(TXD(TXD_REQ) + 4) = b;
@@ -161,8 +170,8 @@ static void cen_init_start(void)
     EM16(CS_CONN + C_CRC0) = (uint16_t)crc; EM16(CS_CONN + C_CRC1) = (uint16_t)(crc >> 16);
     EM16(CS_CONN + C_TXRX) = TXPWR;
     EM16(CS_CONN + C_LINK) = (uint16_t)(0u | 2u << 12);
-    for (i = 0; i < 4u; i++) cn.map[i] = 0xFF;
-    cn.map[4] = 0x1F; set_map(cn.map);
+    for (i = 0; i < 5u; i++) cn.map[i] = cen.map[i];
+    set_map(cn.map);
     EM16(CS_CONN + C_FILT) = 0;
     for (i = 0x4Eu; i <= 0x56u; i += 2u) EM16(CS_CONN + i) = 0;
     EM16(CS_CONN + C_MINEVT) = 0; EM16(CS_CONN + C_MAXEVT) = 0;
@@ -212,6 +221,7 @@ static void cen_adv_rx(const uint8_t *p, unsigned len, uint16_t ph, uint16_t cha
     if (len < 6u || (type != 0u && type != 2u && type != 4u && type != 6u)) return;
     cen.adv_seen++;
     match = cen_name_is(p + 6, len - 6u);
+    if (!match && cen.known) { for (k = 0; k < 6u && cen.peer[k] == p[k]; k++) { } match = k == 6u; }
     for (i = 0; i < CEN_ADV_N; i++) {
         for (k = 0; k < 6u && cen.adv[i].addr[k] == p[k]; k++) { }
         if (k == 6u && cen.adv[i].count) { slot = i; break; }
@@ -283,6 +293,8 @@ static void cen_link_start(void)
     cccd[0] = cccd[1] = 0; ble.midi_notify = 0;
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.att_error = 0; cen.attempt++; cen.req_sent++;
     cen.midi_handle = cen.cccd_handle = 0;
+    for (k = 0; k < 37u; k++) cen.ch_n[k] = cen.ch_ok[k] = 0;
+    cen.ch_events = 0; cen.map_pending = 0;
     cen.early[0] = cen.early[1] = cen.early[2] = cen.early[3] = 0;
     ble.state = BLE_CONNECTED; ble.connects++; ble.first_synced = 0; ble.interval = cn.interval;
     cen_tr(0x17, cn.base); cen_tr(0x18, cn.fine);
@@ -360,10 +372,47 @@ static void cen_att(const uint8_t *p, unsigned len)
         cen.att = CEN_ATT_ENABLE; break;
     case CEN_ATT_ENABLE:
         if (p[0] != 0x13) return;
-        cen.att = CEN_ATT_READY; cen.links++; cen.attempt = 0; return;
+        cen.att = CEN_ATT_READY; cen.links++; cen.attempt = 0; cen.known = 1; cen.fails = 0; return;
     default: return;
     }
     cen_att_send();
+}
+
+/* channel selection #1: the data channel an event on unmapped channel u really used */
+static unsigned cen_used_channel(unsigned u)
+{
+    unsigned i, idx;
+    if (cn.map[u >> 3] & (1u << (u & 7u))) return u;
+    idx = u % map_count(cn.map);
+    for (i = 0; i < 37u; i++) if ((cn.map[i >> 3] & (1u << (i & 7u))) && !idx--) return i;
+    return u;
+}
+
+/* The central chooses the channels. Wi-Fi and other 2.4 GHz traffic leave some of them rarely answered (measured
+ * with a Chocolate against the pedal: a few never, a third under 50 %): after each window, while under 85 % of the
+ * events were answered, the channels answered less than 40 % of the time leave the map (LL_CHANNEL_MAP_IND). */
+static void cen_map_review(void)
+{
+    uint8_t m[5], r[8];
+    unsigned i, n = 0, ok = 0, left, changed = 0;
+    for (i = 0; i < 37u; i++) { n += cen.ch_n[i]; ok += cen.ch_ok[i]; }
+    for (i = 0; i < 5u; i++) m[i] = cn.map[i];
+    left = map_count(m);
+    if (n && ok * 100u < n * 85u && !(cen_cfg[CFG_FLAGS] & CEN_FLAG_FIXED_MAP))
+        for (i = 0; i < 37u && left > CEN_MAP_MIN; i++)
+            if ((m[i >> 3] & (1u << (i & 7u))) && cen.ch_n[i] >= 8u && cen.ch_ok[i] * 5u < cen.ch_n[i] * 2u) {
+                m[i >> 3] &= (uint8_t)~(1u << (i & 7u)); left--; changed = 1;
+            }
+    cen_tr(0x50, n << 12 | ok);
+    for (i = 0; i < 37u; i++) cen.ch_n[i] = cen.ch_ok[i] = 0;
+    cen.ch_events = 0;
+    if (!changed) return;
+    cen.map_instant = (uint16_t)(cn.evt + 24u);                 /* far enough for the request to arrive, repeats included */
+    r[0] = 0x01; for (i = 0; i < 5u; i++) r[1 + i] = cen.new_map[i] = m[i];
+    r[6] = (uint8_t)cen.map_instant; r[7] = (uint8_t)(cen.map_instant >> 8);
+    send(3, r, 8);
+    cen.map_pending = 1; cen.map_changes++;
+    cen_tr(0x51, (uint32_t)m[0] | (uint32_t)m[1] << 8 | (uint32_t)m[2] << 16); cen_tr(0x52, (uint32_t)m[3] | (uint32_t)m[4] << 8 | left << 16);
 }
 
 /* the central's connection event ended: the next one an interval on, on our own clock */
@@ -378,11 +427,25 @@ static void cen_after_event(int ran)
     if (cn.evt < 128u && ran && cn.got_rx) cen.early[cn.evt >> 5] |= 1u << (cn.evt & 31u);
     if (!ran) skip_channel();
     cn.unmapped = (uint8_t)((cn.unmapped + cn.hop) % 37u);
+    if (ran) {                                                  /* the channel's record */
+        unsigned ch = cen_used_channel(cn.unmapped);
+        if (cen.ch_n[ch] < 255u) { cen.ch_n[ch]++; if (cn.got_rx) cen.ch_ok[ch]++; }
+        cen.ch_events++;
+    }
     if (ran && cn.got_rx) { cn.since_rx = 0; ble.synced++; }
     else { cn.since_rx++; if (ran) ble.missed++; }
     cn.got_rx = 0;
     cn.evt++;
-    if (!cn.ever_rx && cn.evt >= 6u) { conn_end(0x3E); return; }
+    if (!cn.ever_rx && cn.evt >= 6u) {                          /* never got going; twice: forget the learned map */
+        if (++cen.fails >= 2u) { cen.map_valid = 0; cen.fails = 0; }
+        conn_end(0x3E); return;
+    }
+    if (cen.map_pending && (uint16_t)(cn.evt - cen.map_instant) < 0x8000u) {   /* the new map, from this event on */
+        unsigned i;
+        for (i = 0; i < 5u; i++) cn.map[i] = cen.map[i] = cen.new_map[i];
+        set_map(cn.map); cen.map_valid = 1; cen.map_pending = 0;
+    }
+    if (cen.att == CEN_ATT_READY && !cen.map_pending && cen.ch_events >= CEN_MAP_WINDOW) cen_map_review();
     if ((uint32_t)cn.since_rx * cn.interval * 625u >= (uint32_t)cn.timeout * 10000u) { cen.link_lost++; conn_end(0x08); return; }
     if (cn.ever_rx && cen.att == CEN_ATT_IDLE) { cen.att = CEN_ATT_SERVICE; cen_att_send(); }
     if ((cen_cfg[CFG_FLAGS] & CEN_FLAG_EMPTY_TX) && !lst_n && !txq_n) {   /* something to open the next event with */
@@ -417,7 +480,7 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
     p[0] = 0x7e; p[1] = 0x23; p[2] = (uint8_t)sub;
     switch (sub) {
     case 1:
-        if (n < 4u || q[3] > FROST_BLE_CONTROLLER_ACTIVE) return 0;
+        if (n < 4u || q[3] > FROST_BLE_CONTROLLER) return 0;
         gp5_bt_set_enabled(q[3]);
         /* fall through */
     case 0:
@@ -483,6 +546,8 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         p[k++] = (uint8_t)cn.evt; p[k++] = (uint8_t)(cn.evt >> 8);
         p[k++] = (uint8_t)ble.synced; p[k++] = (uint8_t)(ble.synced >> 8); p[k++] = (uint8_t)(ble.synced >> 16); p[k++] = (uint8_t)(ble.synced >> 24);
         p[k++] = (uint8_t)ble.missed; p[k++] = (uint8_t)(ble.missed >> 8); p[k++] = (uint8_t)(ble.missed >> 16); p[k++] = (uint8_t)(ble.missed >> 24);
+        for (i = 0; i < 5u; i++) p[k++] = cn.map[i];
+        p[k++] = (uint8_t)cen.map_changes; p[k++] = cen.known; p[k++] = (uint8_t)map_count(cn.map);
         return k;
     case 8:                                                     /* restart the core, same mode */
         cen_recover();

@@ -2,7 +2,7 @@
  * Stop/resume BLE events without touching shared clocks or recalibrating RF.
  * A local OFF drops a connection; the phone will observe link loss.
  * on: 0 off, 1 peripheral (advertise, a phone or computer connects), 2 controller (scan for and connect to
- * a MIDI controller, media_ble_central.inc; 3 the same with active scanning). */
+ * a MIDI controller, media_ble_central.inc). */
 void gp5_bt_set_enabled(int on)
 {
     unsigned irq,now=ble.state==BLE_OFF?0u:frost_ble_mode?frost_ble_mode:1u;
@@ -17,7 +17,7 @@ void gp5_bt_set_enabled(int on)
      * kept, so the next start finds it idle. */
     {unsigned k=0;R32(BLE+0x00)|=1u<<31;while((R32(BLE+0x00)&(1u<<31)) && ++k<10000u){}BIT_SET(BLE+0x00,1u<<31,0);}
     if(ble.state==BLE_CONNECTED){++ble.disconnects;ble.last_reason=0x16;}
-    ble.state=BLE_OFF;frost_ble_mode=0;cen.role=0;cen.have=0;cen.att=0;cen.fault=0;
+    ble.state=BLE_OFF;frost_ble_mode=0;cen.role=0;cen.have=0;cen.att=0;cen.fault=0;cen.known=0;cen.map_valid=0;cen.fails=0;
     tx_reset();portq_head=portq_n=0;sxn=in_sx=0;
     cccd[0]=cccd[1]=0;ble.midi_notify=0;
     if(on){

@@ -12,7 +12,7 @@ import struct
 import sys
 import time
 
-MODES=('off','peripheral','controller','controller-active')
+MODES=('off','peripheral','controller')
 STATES=('off','advertising','connected','scanning','initiating')
 ATT=('idle','service','characteristic','descriptor','enable','ready','failed')
 CFG=('scan_win','scan_period','init_format','interval','winsize','winoffset','irq_delay','aim','sweep',
