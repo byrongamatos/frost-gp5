@@ -149,7 +149,7 @@ static float frost_ir_fft_spectrum[FROST_IR_FFT_PARTS][FROST_IR_FFT_SIZE];
  * (frost_ovl_fits, the loader's own size arithmetic; FROST_SLOT_CHAIN_FULL
  * otherwise). Before the first load every entry is NULL and overlay types
  * pass their input; a module that still does not fit counts an overflow. */
-#define FROST_OVL_POOL 7936u   /* 32l: was 8960; 256 bytes to frost_ovl_kernel; beta.10: 768 to the tail code (LARGE) */
+#define FROST_OVL_POOL 7920u   /* 32l: was 8960; 256 bytes to frost_ovl_kernel; beta.10: 768 to the tail code (LARGE); drives2: 16 to frost_ovl_kernel */
 static uint32_t frost_ovl_pool[FROST_OVL_POOL/4u] GP5_LARGE;
 #define FROST_OVL_MODULES(M) \
     M(ts,FROST_TS,frost_ts_sample) \
@@ -200,7 +200,9 @@ typedef char frost_side_block_matches[(GP5_BLOCK==FROST_SIDE_BLOCK)?1:-1];
 FROST_OVL_MODULES(FROST_OVL_EXTERN)
 typedef struct {unsigned type;const char *start,*end;const void *entry;} FrostOvlModule;
 #define FROST_OVL_ROW(id,type,fn) {type,__ovl_##id##_start,__ovl_##id##_end,(const void *)fn},
-static const FrostOvlModule frost_ovl_modules[]={FROST_OVL_MODULES(FROST_OVL_ROW)};
+/* Read only on a route/preset change (frost_ovl_fits, frost_ovl_load): in dsp-data
+ * flash like the load-cost table, since DSP code flash has no room left. */
+static const FrostOvlModule frost_ovl_modules[] FROST_XDATA={FROST_OVL_MODULES(FROST_OVL_ROW)};
 typedef char FrostOverlayMaskBound[(sizeof frost_ovl_modules/sizeof frost_ovl_modules[0]<=64)?1:-1];
 uint32_t frost_ovl_overflows,frost_ovl_loaded_bytes;
 uint64_t frost_ovl_loaded_inv; /* inverted 64-bit set; 33 distinct modules */
