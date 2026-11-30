@@ -299,7 +299,6 @@ static void cen_att(const uint8_t *p, unsigned len)
     unsigned i;
     if (!cen.role || !len) return;
     if (p[0] == 0x1B) {                                         /* handle value notification */
-        for (i = 0; i < 8u; i++) cen.dbg_last_notify[i] = i < len ? p[i] : 0;
         if (len > 3u && cen.att == CEN_ATT_READY && u16(p + 1) == cen.midi_handle) { cen.notifications++; midi_in(p + 3, len - 3u); }
         else cen.dbg_notify_other++;
         return;
@@ -345,9 +344,10 @@ static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
 {
     uint8_t r[6];
     cen.dbg_last_ll[0] = (uint8_t)cid; cen.dbg_last_ll[1] = len ? p[0] : 0; cen.dbg_last_ll[2] = len > 1u ? p[1] : 0; cen.dbg_last_ll[3] = len > 4u ? p[4] : 0;
+    if (cen.dbg_sig < 3u) { cen.dbg_last_notify[2u * cen.dbg_sig] = (uint8_t)cid; cen.dbg_last_notify[2u * cen.dbg_sig + 1u] = len ? p[0] : 0; }
     cen.dbg_sig++;
     if (cid == 5 && len >= 4u && p[0] == 0x12) { r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 1; r[5] = 0; l2cap_send(5, r, 6); return 1; }
-    if (cid == 6 && len && p[0] == 0x0B) { r[0] = 0x05; r[1] = 0x05; l2cap_send(6, r, 2); return 1; }
+    if (cid == 6 && len && p[0] == 0x0B) return 1;              /* (debug: left unanswered) */
     return 0;
 }
 
