@@ -478,7 +478,7 @@ static int cen_ll(const uint8_t *p, unsigned len)
             unsigned sko = cen.dbg_cfg[4] ? cen.dbg_cfg[4] : C_SK, ivo = cen.dbg_cfg[5] ? cen.dbg_cfg[5] : C_IV, cco = cen.dbg_cfg[6] ? cen.dbg_cfg[6] : C_CCMCNT;
             for (i = 0; i < 6u; i++) EM16(CS_CONN + cco + 2u * i) = 0;
             for (i = 0; i < 4u; i++) EM16(CS_CONN + ivo + 2u * i) = cen.dbg_cfg[3] ? (uint16_t)(cen.iv[7u - 2u * i] | cen.iv[6u - 2u * i] << 8) : (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
-            for (i = 0; i < 8u; i++) EM16(CS_CONN + sko + 2u * i) = cen.dbg_cfg[2] ? (uint16_t)(sk[2u * i] | sk[2u * i + 1u] << 8) : (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]);
+            for (i = 0; i < 8u; i++) EM16(CS_CONN + sko + 2u * i) = cen.dbg_cfg[2] == 1u ? (uint16_t)(sk[2u * i] | sk[2u * i + 1u] << 8) : cen.dbg_cfg[2] == 2u ? (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]) : (uint16_t)(sk[14u - 2u * i] << 8 | sk[15u - 2u * i]);
             EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[7] ? 0u : 0x300u) | cen.dbg_cfg[0]);
             EM16(CS_CONN + C_CNTL) = (uint16_t)(EM16(CS_CONN + C_CNTL) | cen.dbg_cfg[1]);
         }
