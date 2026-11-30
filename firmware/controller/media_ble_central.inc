@@ -38,6 +38,7 @@ static struct {
     uint8_t map[5], map_valid;           /* the channel map learned: the next connection starts with it */
     uint8_t new_map[5], map_pending; uint16_t map_instant;
     uint32_t adv_seen, target_seen, req_sent, links, notifications;
+    uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8];
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
     uint32_t rng;
 } cen;
@@ -297,9 +298,12 @@ static void cen_att(const uint8_t *p, unsigned len)
     unsigned i;
     if (!cen.role || !len) return;
     if (p[0] == 0x1B) {                                         /* handle value notification */
+        for (i = 0; i < 8u; i++) cen.dbg_last_notify[i] = i < len ? p[i] : 0;
         if (len > 3u && cen.att == CEN_ATT_READY && u16(p + 1) == cen.midi_handle) { cen.notifications++; midi_in(p + 3, len - 3u); }
+        else cen.dbg_notify_other++;
         return;
     }
+    cen.dbg_att_other++; for (i = 0; i < 8u; i++) cen.dbg_last_att[i] = i < len ? p[i] : 0;
     if (p[0] == 0x1D) { uint8_t c = 0x1E; l2cap_send(4, &c, 1); return; }   /* indication: confirmed */
     if (p[0] == 0x01) { cen.att = CEN_ATT_FAILED; return; }     /* error response: not a MIDI controller we can use */
     switch (cen.att) {
@@ -417,7 +421,7 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
 {
     unsigned i, k;
     uint32_t w[10];
-    if (n > 3u || max < 64u || (n == 3u && q[2] > FROST_BLE_CONTROLLER)) return 0;
+    if (n > 3u || max < 100u || (n == 3u && q[2] > FROST_BLE_CONTROLLER)) return 0;
     if (n == 3u) gp5_bt_set_enabled(q[2]);
     p[0] = 0x7e; p[1] = 0x23; p[2] = 1;
     p[3] = (uint8_t)frost_ble_mode; p[4] = (uint8_t)ble.state; p[5] = cen.role; p[6] = cen.att; p[7] = ble.last_reason;
@@ -430,6 +434,12 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
     w[5] = ble.disconnects; w[6] = ble.synced; w[7] = ble.missed; w[8] = cen.notifications;
     w[9] = cen.errors | (uint32_t)cen.recoveries << 16;
     for (i = 0, k = 24; i < 10u; i++) { p[k++] = (uint8_t)w[i]; p[k++] = (uint8_t)(w[i] >> 8); p[k++] = (uint8_t)(w[i] >> 16); p[k++] = (uint8_t)(w[i] >> 24); }
+    w[0] = ble.rx_dup; w[1] = ble.att_rx; w[2] = ble.ll_rx; w[3] = cen.dbg_notify_other;
+    for (i = 0; i < 4u; i++) { p[k++] = (uint8_t)w[i]; p[k++] = (uint8_t)(w[i] >> 8); p[k++] = (uint8_t)(w[i] >> 16); p[k++] = (uint8_t)(w[i] >> 24); }
+    for (i = 0; i < 6u; i++) p[k++] = cen.dbg_last_notify[i];
+    for (i = 0; i < 6u; i++) p[k++] = cen.dbg_last_att[i];
+    for (i = 0; i < 4u; i++) p[k++] = cen.dbg_last_ll[i];
+    p[k++] = (uint8_t)cen.midi_handle; p[k++] = (uint8_t)cen.cccd_handle; p[k++] = (uint8_t)cen.dbg_att_other; p[k++] = (uint8_t)ble.rx_err;
     return k;
 }
 
