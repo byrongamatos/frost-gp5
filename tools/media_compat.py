@@ -68,13 +68,12 @@ def apply(stage,source):
             s=replace(s,'static void conn_after_event(int ran)\n{\n    uint32_t n, start;\n',
                 'static void conn_after_event(int ran)\n{\n    uint32_t n, start;\n    if (cen.role) { cen_after_event(ran); return; }\n')
             s=replace(s,'        if (ble.state == BLE_ADVERTISING) {\n            if ((ph & 0xFu) == 5u && len >= 34u) {',
-                '        if (ble.state >= BLE_SCANNING) { if (!(stat & 1u)) cen_adv_rx(buf, len, ph, EM16(d + 6)); }\n        else if (ble.state == BLE_ADVERTISING) {\n            if ((ph & 0xFu) == 5u && len >= 34u) {')
+                '        if (ble.state >= BLE_SCANNING) { if (!(stat & 1u)) cen_adv_rx(buf, len, ph); }\n        else if (ble.state == BLE_ADVERTISING) {\n            if ((ph & 0xFu) == 5u && len >= 34u) {')
             s=replace(s,'    else if (was == BLE_ADVERTISING && ble.state == BLE_ADVERTISING && !ev.pending) adv_schedule(fin);',
                 '    else if (was == BLE_ADVERTISING && ble.state == BLE_ADVERTISING && !ev.pending) adv_schedule(fin);\n    else if (was >= BLE_SCANNING && ble.state >= BLE_SCANNING && !ev.pending) cen_event_end(fin);')
+            # A scheduling error (BLE + 0x60 bits 4..7) halts the core for good: the main loop restarts it.
             s=replace(s,'    if (st & (1u << 5)) ble.errors++;',
-                '    if (st & (1u << 5)) { ble.errors++; cen.err_type |= (uint16_t)R32(BLE + 0x60); cen.fault = 1; }')
-            s=replace(s,'        if (stat & 0x1Eu) { ble.rx_err++; continue; }',
-                '        if (cen.role && cn.evt < 12u) cen_tr(0x60 + cn.evt, (uint32_t)stat << 8 | (ph & 0xFFu));\n        if (stat & 0x1Eu) { ble.rx_err++; continue; }')
+                '    if (st & (1u << 5)) { uint32_t e = R32(BLE + 0x60); ble.errors++; cen.errors |= (uint16_t)e; if (e & 0xF0u) cen.fault = 1; }')
             s=replace(s,'        return;                                                 /* commands, confirmations: nothing to answer */',
                 '        cen_att(p, len); return;                                /* a client\'s answers; commands, confirmations */')
             s=replace(s,'    if (ble.state == BLE_ADVERTISING) {\n        /* advertising whose events stopped',

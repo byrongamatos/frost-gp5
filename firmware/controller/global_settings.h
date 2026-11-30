@@ -84,7 +84,8 @@ static void globals_load(void)
     g.footswitch_ctl=FROST_FILE_AT(d)[21];
     g.direct_monitor=FROST_FILE_AT(d)[22]?FROST_FILE_AT(d)[22]-1u:1u; /* older record = on */
     g.bluetooth=FROST_FILE_AT(d)[23]?FROST_FILE_AT(d)[23]-1u:1u; /* older record = on */
-    if(g.bluetooth==1u && FROST_FILE_AT(d)[26]==2u)g.bluetooth=2u; /* controller mode is its own byte: firmware before it reads ON */
+    if(g.bluetooth>1u)g.bluetooth=3u;                              /* (not a value this byte holds: the record is refused) */
+    else if(g.bluetooth && FROST_FILE_AT(d)[26]==2u)g.bluetooth=2u; /* controller mode has its own byte: firmware before it reads ON */
     g.led_on=FROST_FILE_AT(d)[24]?FROST_FILE_AT(d)[24]-1u:FROST_LED_ON_MINT;      /* older record = mint */
     g.led_off=FROST_FILE_AT(d)[25]?FROST_FILE_AT(d)[25]-1u:FROST_LED_OFF_DIM_RED; /* older record = dim red */
     if(globals_valid(&g))globals=g;

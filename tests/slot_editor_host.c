@@ -27,7 +27,7 @@ static uint32_t host_load_budget=UINT32_MAX;
 #ifdef FROST_TEST_USB_MONITOR
 #define FROST_USB_AUDIO 1
 static unsigned host_direct=1,host_bluetooth=1;
-void gp5_bt_set_enabled(int on){host_bluetooth=on!=0;}
+void gp5_bt_set_enabled(int on){host_bluetooth=(unsigned)on;}
 void gp5_usb_audio_set_direct(int on){host_direct=on!=0;}
 int gp5_usb_audio_direct(void){return (int)host_direct;}
 #endif
@@ -322,4 +322,7 @@ static void ge_media_record(unsigned offset,unsigned encoded)
 }
 API void ge_monitor_record(unsigned encoded){ge_media_record(22,encoded);}
 API void ge_bluetooth_record(unsigned encoded){ge_media_record(23,encoded);}
+API void ge_bluetooth_mode_record(unsigned encoded){ge_media_record(26,encoded);}
+API unsigned ge_bluetooth_bytes(void){uint32_t d;(void)globals_save(now);d=globals_record();return d?(unsigned)(host_files[d-0x13f000u+23]|host_files[d-0x13f000u+26]<<8):0;}
+API const char *ge_bluetooth_label(void){static char text[24];settings_value(SET_BLUETOOTH,text);return text;}
 #endif

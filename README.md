@@ -47,8 +47,9 @@ in GLOBAL SETTINGS → SYSTEM → VERSION; release notes come with each release.
   See the [MIDI guide](docs/Midi%20Command.md) for mappings and USB host requirements.
 - **USB audio:** stereo 16-bit 44.1 kHz recording/playback and a saved Direct
   Monitoring switch. DAW/backend compatibility remains under test.
-- **Bluetooth MIDI:** receive BLE MIDI with a saved Bluetooth on/off switch.
-  Phone/computer music streaming is not implemented.
+- **Bluetooth MIDI:** receive BLE MIDI from a phone or computer, or let Frost
+  connect to an original M-VAVE Chocolate footswitch itself (controller mode),
+  with a saved Bluetooth switch. Phone/computer music streaming is not implemented.
 - **Browser tools:** live editing with named model/cabinet selectors, a shared
   **NAMs & IRs** library with import, rename and download, preset management
   and patch loading, backups and USB firmware installation.

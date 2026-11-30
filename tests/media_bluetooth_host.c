@@ -10,6 +10,8 @@ static struct {unsigned state,disconnects,last_reason,midi_notify;} ble;
 static struct {unsigned pending,armed;} ev;
 static struct {unsigned rxi;} cn;
 static unsigned frost_ble_ready,irq_on,core_calls,adv_calls,schedules,tx_calls;
+static unsigned frost_ble_mode;
+static struct {unsigned role,have,att,fault,known,map_valid,fails;} cen;
 static unsigned portq_head,portq_n,sxn,in_sx;
 static uint8_t cccd[2];
 static unsigned gp5_irq_global_state(void){return irq_on;}
@@ -33,6 +35,7 @@ API void init(unsigned ready,unsigned state,unsigned irq)
     ble.disconnects=ble.last_reason=0;ble.midi_notify=cccd[0]=cccd[1]=1;
     core_calls=adv_calls=schedules=tx_calls=0;
     portq_head=portq_n=sxn=in_sx=ev.armed=ev.pending=1;
+    frost_ble_mode=0;cen.role=cen.have=cen.att=cen.fault=cen.known=cen.map_valid=cen.fails=1;
     R32(BLE)=1u<<8;R32(BLE+0x0C)=0x33A;R32(BT+0x0C)=0x200;
 }
 API void enable(int on){gp5_bt_set_enabled(on);}
@@ -40,6 +43,7 @@ API unsigned get(unsigned i)
 {
     unsigned v[]={ble.state,ble.disconnects,ble.last_reason,irq_on,core_calls,adv_calls,schedules,tx_calls,
         portq_head|portq_n|sxn|in_sx|cccd[0]|cccd[1]|ble.midi_notify,ev.pending,ev.armed,
-        R32(BLE),R32(BLE+0x0C),R32(BT+0x0C)};
+        R32(BLE),R32(BLE+0x0C),R32(BT+0x0C),frost_ble_mode,
+        cen.role|cen.have|cen.att|cen.fault|cen.known|cen.map_valid|cen.fails};
     return i<sizeof(v)/sizeof(v[0])?v[i]:0;
 }
