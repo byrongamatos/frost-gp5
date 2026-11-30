@@ -68,10 +68,11 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * 1.5% under its table value (which includes playing), so costed at the
       * silent maximum +2%, rounded up. Not yet re-measured while playing. */
      31500, 45900, 43800, 50600,
-     /* 66 BASS (effects/bass): about 40 operations a sample,
-      * lighter than LOWPASS + HIGHPASS together; costed high until measured on
-      * the pedal. */
-     18000
+     /* 66 BASS (effects/bass): pedal 2026-11-30 (main 396258e + #21), alone in
+      * slot 1, defaults, ON, silent: slot-load meter max 24,712 (24,713 in
+      * BASS YELLOW UK-800 IR). Costed at silent max +2%, rounded up, like the
+      * drives; the 18,000 estimate was low. */
+     25300
 };
 typedef char FrostLoadCostTable[(sizeof frost_load_cost/sizeof frost_load_cost[0]==FROST_EFFECTS)?1:-1];
 /* SPACE (RV-6) by MODE 0..4, measured while playing (2026-11-24). */
