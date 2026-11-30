@@ -594,6 +594,25 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         return k;
     }
     if (n == 6u && q[2] == 0xF1 && q[5] <= 90u) { unsigned off = (unsigned)(q[3] | q[4] << 8); p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF1; for (i = 0; i < q[5] && off + i < 0x1000u; i++) p[3 + i] = EM8(off + i); return 3u + q[5]; }
+    if (n == 3u && q[2] == 0xF3) {                              /* DEBUG: e(key, skd) by the core's AES engine and ours */
+        uint8_t sw[16]; uint32_t t = 0;
+        for (i = 0; i < 16u; i++) EM8(0xF60u + i) = cen.skd[i];
+        R32(BLE + 0xC4) = (uint32_t)cen.key[0] | (uint32_t)cen.key[1] << 8 | (uint32_t)cen.key[2] << 16 | (uint32_t)cen.key[3] << 24;
+        R32(BLE + 0xC8) = (uint32_t)cen.key[4] | (uint32_t)cen.key[5] << 8 | (uint32_t)cen.key[6] << 16 | (uint32_t)cen.key[7] << 24;
+        R32(BLE + 0xCC) = (uint32_t)cen.key[8] | (uint32_t)cen.key[9] << 8 | (uint32_t)cen.key[10] << 16 | (uint32_t)cen.key[11] << 24;
+        R32(BLE + 0xD0) = (uint32_t)cen.key[12] | (uint32_t)cen.key[13] << 8 | (uint32_t)cen.key[14] << 16 | (uint32_t)cen.key[15] << 24;
+        R32(BLE + 0xD4) = 0xF60u; R32(BLE + 0xC0) = 1u;
+        while ((R32(BLE + 0xC0) & 1u) && ++t < 100000u) { }
+        ble_e(cen.key, cen.skd, sw);
+        p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF3; k = 3;
+        for (i = 0; i < 16u; i++) p[k++] = EM8(0xF70u + i);
+        for (i = 0; i < 16u; i++) p[k++] = sw[i];
+        for (i = 0; i < 16u; i++) p[k++] = cen.key[i];
+        for (i = 0; i < 16u; i++) p[k++] = cen.skd[i];
+        for (i = 0; i < 8u; i++) p[k++] = cen.iv[i];
+        p[k++] = (uint8_t)t; p[k++] = (uint8_t)(t >> 8); p[k++] = cen.pres[4]; p[k++] = cen.pres[1];
+        return k;
+    }
     if (n == 7u && q[2] == 0xF2) { unsigned off = (unsigned)(q[3] | q[4] << 8); if (off < 0x1000u && !(off & 1u)) EM16(off) = (uint16_t)(q[5] | q[6] << 8); p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF2; return 3; }
     if (n > 3u || max < 100u || (n == 3u && q[2] > FROST_BLE_CONTROLLER)) return 0;
     if (n == 3u) gp5_bt_set_enabled(q[2]);
