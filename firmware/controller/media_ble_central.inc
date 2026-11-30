@@ -268,6 +268,7 @@ static void cen_link_start(void)
     if ((cen.dbg_cfg[6] & 0x8000u) && cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = (uint16_t)(cen.dbg_cfg[5] & ~0x700u);   /* DEBUG: LINK base */
     if (cen.dbg_cfg[6] & 1u) EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[6] & 0x300u));   /* DEBUG */
     for (k = 0; k < 8u; k++) cen.dbg_stat[k] = 0;
+    if (cen.dbg_cfg[4]) EM16(CS_CONN + C_RXMAXB) = cen.dbg_cfg[4];   /* DEBUG: the receive size limit */
     for (k = 0; k < 37u; k++) cen.ch_n[k] = cen.ch_ok[k] = 0;
     cen.ch_events = 0; cen.map_pending = 0;
     ble.state = BLE_CONNECTED; ble.connects++; ble.first_synced = 0; ble.interval = cn.interval;
@@ -492,6 +493,13 @@ static int cen_ll(const uint8_t *p, unsigned len)
             cen.tx_ctr = cen.rx_ctr = 0;
             cen.tx_dir = (cen.dbg_cfg[7] & 0x40u) ? 0u : 1u; cen.rx_dir = (cen.dbg_cfg[7] & 0x80u) ? 1u : 0u;
             cen.sw_tx = cen.sw_rx = 1;
+            if (cen.dbg_cfg[7] & 0x20u) {                       /* DEBUG: the core decrypts what it receives */
+                for (i = 0; i < 6u; i++) EM16(CS_CONN + C_CCMCNT + 2u * i) = 0;
+                for (i = 0; i < 4u; i++) EM16(CS_CONN + C_IV + 2u * i) = (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
+                for (i = 0; i < 8u; i++) EM16(CS_CONN + C_SK + 2u * i) = (uint16_t)(sk[14u - 2u * i] << 8 | sk[15u - 2u * i]);
+                EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | 0x100u);
+                cen.sw_rx = 0;
+            }
         } else {
             for (i = 0; i < 6u; i++) EM16(CS_CONN + C_CCMCNT + 2u * i) = 0;
             for (i = 0; i < 4u; i++) EM16(CS_CONN + C_IV + 2u * i) = (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
