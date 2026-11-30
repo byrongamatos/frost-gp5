@@ -430,6 +430,13 @@
       "folder": "effects/drives2",
       "status": "implemented",
       "physical": "not qualified"
+    },
+    {
+      "id": "bass",
+      "type_id": 66,
+      "folder": "effects/bass",
+      "status": "implemented",
+      "physical": "not qualified"
     }
   ]
 }

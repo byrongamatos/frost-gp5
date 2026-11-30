@@ -67,7 +67,11 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * MOUSE 43,134, OBSESS 56,100, SCREAM 33,098, ORANGE 39,850, each within
       * 1.5% under its table value (which includes playing), so costed at the
       * silent maximum +2%, rounded up. Not yet re-measured while playing. */
-     31500, 45900, 43800, 50600
+     31500, 45900, 43800, 50600,
+     /* 66 BASS (effects/bass): about 40 operations a sample,
+      * lighter than LOWPASS + HIGHPASS together; costed high until measured on
+      * the pedal. */
+     18000
 };
 typedef char FrostLoadCostTable[(sizeof frost_load_cost/sizeof frost_load_cost[0]==FROST_EFFECTS)?1:-1];
 /* SPACE (RV-6) by MODE 0..4, measured while playing (2026-11-24). */

@@ -48,8 +48,8 @@ static const unsigned char frost_picker_types[]={
     FROST_DYNACOMP,FROST_COMPPLUS,FROST_GE7,FROST_CALI_EQ,FROST_NS2,FROST_NS1X,FROST_MULTIBAND,FROST_SWELL,
     FROST_GAIN,FROST_GATE,FROST_EQ,FROST_IR,FROST_EMPTY,FROST_HIGHPASS,FROST_LOWPASS,FROST_ACOUSTIC,
     FROST_DELUXE,FROST_TWIN,FROST_AC30,FROST_JC120,FROST_JCM800,FROST_RECTIFIER,FROST_5150,FROST_SL100,FROST_FCM,
-    FROST_DROP,FROST_POG};
-static const unsigned char frost_picker_start[FROST_CATEGORIES+1]={0,9,18,23,26,40,48,56,65,67};
+    FROST_DROP,FROST_POG,FROST_BASS};
+static const unsigned char frost_picker_start[FROST_CATEGORIES+1]={0,9,18,23,26,40,48,56,65,68};
 static const char *const frost_category_names[FROST_CATEGORIES]={
     "OVERDRIVE","DISTORTION","DELAY","REVERB","MODULATION","DYNAMICS / EQ","UTILITY / CAB","AMP / CAPTURE","PITCH"};
 /* RGB888 shared by the controller display and generated website catalog. */
@@ -137,6 +137,7 @@ static inline const char *frost_library_hint(unsigned type,unsigned p)
     if(type==FROST_SD1 && p==0)return "ASYMMETRIC CLIPPING";
     if(type==FROST_MT2)return p==0?"HIGH GAIN DISTORTION":p==3?"MIDDLE CENTRE HZ":p==5?"50 = UNITY / NOMINAL":"ACTIVE EQ DB / 0 = FLAT";
     if(type==FROST_HM2)return p==1 || p==2?"50 FLAT / 100 + 100 = SAW":p==0?"HIGH GAIN DISTORTION":"50 = UNITY / NOMINAL";
+    if(type==FROST_BASS)return p==0?"OCTAVE DOWN / SINGLE NOTES":p==1?"GUITAR / 0 = BASS ONLY":p==2?"DARK TO BRIGHT":"50 = UNITY / NOMINAL";
     if(type==FROST_FZ2)return p==4?"BOOST / I CLASSIC / II SCOOPED":p==1 || p==2?"50 = FLAT":p==3?"50 = UNITY / NOMINAL":"FUZZ OR BOOST GAIN";
     if(type==FROST_BOOST)return p==0?"CLEAN GAIN DB":"TREBLE LIFT";
     if(type==FROST_SWELL)return p==0?"FADE-IN TIME MS":p==1?"HIGHER = QUIETER NOTES SWELL":"50 = UNITY / NOMINAL";

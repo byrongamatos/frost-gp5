@@ -194,7 +194,7 @@ static uint32_t frost_ovl_pool[FROST_OVL_POOL/4u] GP5_LARGE;
     M(swell,FROST_SWELL,frost_swell_sample) \
     M(cali_eq,FROST_CALI_EQ,frost_cali_eq_sample) \
     M(pingpong,FROST_PINGPONG,frost_pingpong_sample) \
-    M(sl100,FROST_SL100,frost_sl100_sample)     M(sd1,FROST_SD1,frost_sd1_sample)     M(mt2,FROST_MT2,frost_mt2_sample)     M(hm2,FROST_HM2,frost_hm2_sample)     M(fz2,FROST_FZ2,frost_fz2_sample)
+    M(sl100,FROST_SL100,frost_sl100_sample)     M(sd1,FROST_SD1,frost_sd1_sample)     M(mt2,FROST_MT2,frost_mt2_sample)     M(hm2,FROST_HM2,frost_hm2_sample)     M(fz2,FROST_FZ2,frost_fz2_sample)     M(bass,FROST_BASS,frost_bass_sample)
 typedef char frost_side_block_matches[(GP5_BLOCK==FROST_SIDE_BLOCK)?1:-1];
 #define FROST_OVL_EXTERN(id,type,fn) extern char __ovl_##id##_start[],__ovl_##id##_end[];
 FROST_OVL_MODULES(FROST_OVL_EXTERN)
