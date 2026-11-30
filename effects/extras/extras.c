@@ -99,8 +99,9 @@ void frost_boost_reset(FrostBoost *s){s->bright=0.0f;}
 FROST_HOT FROST_NOINLINE FROST_OVL(boost) float frost_boost_sample(FrostBoost *s,float x,const float *p)
 {
     float y=x;
+    if(frost_knobs_changed(&s->kc,p,1u))s->gain=frost_db_to_gain(p[0]);   /* 9-slot work: cached */
     if(p[1]>0.5f)y+=0.6f*frost_hp(&s->bright,x,0.26264000f);   /* frost_onepole(2500) */
-    return y*frost_db_to_gain(p[0]);
+    return y*s->gain;
 }
 
 /* SWELL: automatic volume swell. When the input envelope falls below half the

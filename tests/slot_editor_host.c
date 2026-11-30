@@ -121,6 +121,7 @@ API unsigned ge_tap_mode(void){return tap_mode;}
 API unsigned ge_now(void){return now;}
 API unsigned ge_led(void){return fw_active();}
 API unsigned ge_led_choice(unsigned off){return off?globals.led_off:globals.led_on;}
+API unsigned ge_chain_size(void){return globals.chain_size;}
 API void ge_tap_note(unsigned n){globals.tap_note=n;}
 API void ge_tempo_light(unsigned n){globals.tempo_light=n;}
 API void ge_tap_tempo(unsigned n){globals.tap_tempo=n;}

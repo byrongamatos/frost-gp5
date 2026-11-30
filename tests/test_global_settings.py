@@ -44,7 +44,7 @@ class GlobalSettingsTests(unittest.TestCase):
                 settings_nav.turn_to(c,pos);rows[top].append(c.ge_settings_row())
         N=settings_nav
         self.assertEqual(rows[0][:4]+rows[0][5:],[N.IN_GAIN,N.OUT_LEVEL,N.OUT_MODE,N.CAB]+([N.DIRECT_MONITOR] if hasattr(c,"ge_monitor_now") else [])+[N.BACK])
-        self.assertEqual(rows[1],[N.HOME,N.BRIGHT,N.SETLIST_HOLD,N.FOOTSWITCH,N.LED_ON,N.LED_OFF,N.BACK])
+        self.assertEqual(rows[1],[N.HOME,N.CHAIN,N.BRIGHT,N.SETLIST_HOLD,N.FOOTSWITCH,N.LED_ON,N.LED_OFF,N.BACK])
         self.assertEqual(rows[2],[N.TAP_TEMPO,N.TAP_NOTE,N.TAP_TARGET,N.TEMPO_LIGHT,N.BACK])
         self.assertEqual(rows[3],[N.FIRMWARE,N.VERSION]+([N.BLUETOOTH] if hasattr(c,"ge_bluetooth_now") else [])+[N.RESET,N.FACTORY,N.BACK])
         c.ge_press();self.assertEqual((c.ge_settings_menu(),c.ge_settings_pos()),(0,3))   # BACK -> top, on SYSTEM
@@ -81,6 +81,20 @@ class GlobalSettingsTests(unittest.TestCase):
         c.ge_press();self.leave()
         self.open_settings();self.go_row(RESET);c.ge_press();c.ge_turn(1);c.ge_press();self.settle()
         self.assertEqual((c.ge_led_choice(0),c.ge_led_choice(1)),(0,0))
+    def test_signal_chain_size(self):
+        """DISPLAY -> SIGNAL CHAIN: MEDIUM (the 2x3 grid) by default; SMALL / MEDIUM / LARGE wrap; the choice
+        survives a restart; RESET SETTINGS brings back MEDIUM; every size paints the home screen."""
+        c=self.lib;N=settings_nav
+        self.assertEqual(c.ge_chain_size(),1)
+        self.open_settings();self.go_row(N.CHAIN);c.ge_press();c.ge_turn(1);c.ge_press()
+        self.assertEqual(c.ge_chain_size(),2)
+        self.leave();self.settle();self.assertEqual(c.ge_view(),CHAIN);c.ge_paint()
+        c.ge_reboot();self.settle();self.assertEqual(c.ge_chain_size(),2)
+        self.open_settings();self.go_row(N.CHAIN);c.ge_press();c.ge_turn(1);c.ge_press()   # LARGE -> SMALL (wraps)
+        self.assertEqual(c.ge_chain_size(),0);self.leave();self.settle();c.ge_paint()
+        for s in range(6):c.ge_select(s);c.ge_paint()                                       # every block selected once
+        self.open_settings();self.go_row(RESET);c.ge_press();c.ge_turn(1);c.ge_press();self.settle()
+        self.assertEqual(c.ge_chain_size(),1)
     def test_long_press_opens_settings_short_press_still_edits(self):
         c=self.lib;c.ge_press();self.assertEqual(c.ge_view(),PARAMS)
         c.ge_turn(c.ge_row_total()-2);c.ge_press();self.assertEqual(c.ge_view(),CHAIN)    # BACK row returns home

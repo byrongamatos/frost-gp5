@@ -56,7 +56,7 @@ static unsigned foot_down,foot_long,foot_pending,tuner_ref_dirty,tuner_ref_unloc
 static uint32_t foot_down_ms;
 static unsigned tuner_home;                      /* the home view to return to */
 /* Stage 2b: global settings menu, home screens, long press (docs/User%20Guide.md). */
-enum { SET_IN_GAIN, SET_OUT_LEVEL, SET_OUT_MODE, SET_CAB, SET_BRIGHT, SET_HOME, SET_SETLIST_HOLD, SET_VERSION, SET_RESET, SET_FACTORY, SET_EQ_BASS, SET_EQ_MIDDLE, SET_EQ_TREBLE, SET_TAP_NOTE, SET_TEMPO_LIGHT, SET_TAP_TEMPO, SET_TAP_TARGET, SET_BACK, SET_FOOTSWITCH, SET_FIRMWARE, SET_DIRECT_MONITOR, SET_BLUETOOTH, SET_LED_ON, SET_LED_OFF, SET_ROWS };
+enum { SET_IN_GAIN, SET_OUT_LEVEL, SET_OUT_MODE, SET_CAB, SET_BRIGHT, SET_HOME, SET_SETLIST_HOLD, SET_VERSION, SET_RESET, SET_FACTORY, SET_EQ_BASS, SET_EQ_MIDDLE, SET_EQ_TREBLE, SET_TAP_NOTE, SET_TEMPO_LIGHT, SET_TAP_TEMPO, SET_TAP_TARGET, SET_BACK, SET_FOOTSWITCH, SET_FIRMWARE, SET_DIRECT_MONITOR, SET_BLUETOOTH, SET_LED_ON, SET_LED_OFF, SET_CHAIN, SET_ROWS };
 #define FROST_LONG_PRESS_MS 700u
 #define FROST_HOME_RETURN_MS 15000u
 /* DISPLAY -> LED ON / LED OFF (global_settings.h FROST_LED_*): names on screen and colours (0..32 per channel).
@@ -70,21 +70,21 @@ static const uint32_t led_off_rgb[FROST_LED_OFF_CHOICES]={0u,GP5_LED(0,0,0),GP5_
  * highlighted leaf stays in settings_row, so editing is unchanged. */
 enum { SM_TOP, SM_AUDIO, SM_DISPLAY, SM_SYSTEM, SM_EQ, SM_TAP, SM_MENUS };
 enum { SE_AUDIO=32, SE_DISPLAY, SE_SYSTEM, SE_EQ, SE_TAP };
-static const uint8_t settings_menus[SM_MENUS][7]={
-    {SE_AUDIO,SE_DISPLAY,SE_TAP,SE_SYSTEM,SET_BACK,255,255},
+static const uint8_t settings_menus[SM_MENUS][8]={
+    {SE_AUDIO,SE_DISPLAY,SE_TAP,SE_SYSTEM,SET_BACK,255,255,255},
 #ifdef FROST_USB_AUDIO
-    {SET_IN_GAIN,SET_OUT_LEVEL,SET_OUT_MODE,SET_CAB,SE_EQ,SET_DIRECT_MONITOR,SET_BACK},
+    {SET_IN_GAIN,SET_OUT_LEVEL,SET_OUT_MODE,SET_CAB,SE_EQ,SET_DIRECT_MONITOR,SET_BACK,255},
 #else
-    {SET_IN_GAIN,SET_OUT_LEVEL,SET_OUT_MODE,SET_CAB,SE_EQ,SET_BACK,255},
+    {SET_IN_GAIN,SET_OUT_LEVEL,SET_OUT_MODE,SET_CAB,SE_EQ,SET_BACK,255,255},
 #endif
-    {SET_HOME,SET_BRIGHT,SET_SETLIST_HOLD,SET_FOOTSWITCH,SET_LED_ON,SET_LED_OFF,SET_BACK},
+    {SET_HOME,SET_CHAIN,SET_BRIGHT,SET_SETLIST_HOLD,SET_FOOTSWITCH,SET_LED_ON,SET_LED_OFF,SET_BACK},
 #ifdef FROST_USB_AUDIO
-    {SET_FIRMWARE,SET_VERSION,SET_BLUETOOTH,SET_RESET,SET_FACTORY,SET_BACK,255},
+    {SET_FIRMWARE,SET_VERSION,SET_BLUETOOTH,SET_RESET,SET_FACTORY,SET_BACK,255,255},
 #else
-    {SET_FIRMWARE,SET_VERSION,SET_RESET,SET_FACTORY,SET_BACK,255,255},
+    {SET_FIRMWARE,SET_VERSION,SET_RESET,SET_FACTORY,SET_BACK,255,255,255},
 #endif
-    {SET_EQ_BASS,SET_EQ_MIDDLE,SET_EQ_TREBLE,SET_BACK,255,255,255},
-    {SET_TAP_TEMPO,SET_TAP_NOTE,SET_TAP_TARGET,SET_TEMPO_LIGHT,SET_BACK,255,255}};
+    {SET_EQ_BASS,SET_EQ_MIDDLE,SET_EQ_TREBLE,SET_BACK,255,255,255,255},
+    {SET_TAP_TEMPO,SET_TAP_NOTE,SET_TAP_TARGET,SET_TEMPO_LIGHT,SET_BACK,255,255,255}};
 /* Submenu entry SE_* <-> menu SM_*: SE_AUDIO..SE_SYSTEM map in order. */
 static unsigned settings_submenu(unsigned entry){return entry==SE_EQ?SM_EQ:entry==SE_TAP?SM_TAP:SM_AUDIO+entry-SE_AUDIO;}
 static unsigned settings_menu_entry(unsigned menu){return menu==SM_EQ?SE_EQ:menu==SM_TAP?SE_TAP:SE_AUDIO+menu-SM_AUDIO;}
@@ -302,21 +302,7 @@ static void fcm_model_label(char out[24],int index)
     out[n]=0;
 }
 /* Font scaled by an integer factor (5x7 glyphs, 6-pixel advance). */
-static void text_big(int x,int y,const char *str,uint16_t color,int scale)
-{
-    for(;*str;++str,x+=6*scale){unsigned c=(unsigned char)*str,col,row;int a,b;if(c>='a' && c<='z')c-=32;if(c<32 || c>90)continue;
-        for(col=0;col<5;++col)for(row=0;row<7;++row)if(frost_font[c-32][col]&(1u<<row))
-            for(a=0;a<scale;++a)for(b=0;b<scale;++b)pixel(x+(int)col*scale+a,y+(int)row*scale+b,color);}
-}
-static void text_bold(int x,int y,const char *str,uint16_t color)
-{
-    for(;*str;++str,x+=7){unsigned c=(unsigned char)*str,col,row;
-        if(c>='a' && c<='z')c-=32;if(c<32 || c>90)continue;
-        for(col=0;col<5;++col)for(row=0;row<7;++row)if(frost_font[c-32][col]&(1u<<row)){
-            pixel(x+(int)col,y+(int)row,color);pixel(x+(int)col+1,y+(int)row,color);
-        }
-    }
-}
+#include "chain_view.h"   /* text_big, text_bold, rounded blocks, SIGNAL CHAIN views */
 static void text_center(int y,const char *str,uint16_t color,int scale)
 {text_big((160-(int)length(str)*6*scale+scale)/2,y,str,color,scale);}
 static void settings_value(unsigned row,char out[24])
@@ -342,17 +328,18 @@ static void settings_value(unsigned row,char out[24])
     case SET_TAP_TARGET:{const char *t=tap_target_now()?"GLOBAL":"SELECTED";while(*t)*q++=*t++;*q=0;break;}
     case SET_LED_ON:{const char *t=led_on_names[globals.led_on];while(*t)*q++=*t++;*q=0;break;}
     case SET_LED_OFF:{const char *t=led_off_names[globals.led_off];while(*t)*q++=*t++;*q=0;break;}
+    case SET_CHAIN:{const char *t=globals.chain_size==0u?"SMALL":globals.chain_size==2u?"LARGE":"MEDIUM";while(*t)*q++=*t++;*q=0;break;}
     default:*q=0;
     }
 }
 static unsigned settings_count(unsigned menu)
-{unsigned n=0;while(n<7u && settings_menus[menu][n]!=255u)++n;return n;}
+{unsigned n=0;while(n<8u && settings_menus[menu][n]!=255u)++n;return n;}
 static unsigned settings_entry(void){return settings_menus[settings_menu][settings_pos];}
 static void settings_select(unsigned menu,unsigned pos)
 {settings_menu=menu;settings_pos=pos;settings_row=settings_entry()<SET_ROWS?settings_entry():SET_BACK;}
 static void render_stage2b(const char *message)
 {
-    static const char *const labels[SET_ROWS]={"INPUT GAIN","OUTPUT LEVEL","OUTPUT MODE","CAB OVERRIDE","BRIGHTNESS","HOME SCREEN","SETLIST HOLD","VERSION","RESET SETTINGS","FACTORY RESET","GLOBAL BASS","GLOBAL MIDDLE","GLOBAL TREBLE","TAP NOTE","TEMPO LIGHT","TAP TEMPO","TAP TARGET","BACK","FOOTSWITCH","FIRMWARE","DIRECT MONITORING","BLUETOOTH","LED ON","LED OFF"};
+    static const char *const labels[SET_ROWS]={"INPUT GAIN","OUTPUT LEVEL","OUTPUT MODE","CAB OVERRIDE","BRIGHTNESS","HOME SCREEN","SETLIST HOLD","VERSION","RESET SETTINGS","FACTORY RESET","GLOBAL BASS","GLOBAL MIDDLE","GLOBAL TREBLE","TAP NOTE","TEMPO LIGHT","TAP TEMPO","TAP TARGET","BACK","FOOTSWITCH","FIRMWARE","DIRECT MONITORING","BLUETOOTH","LED ON","LED OFF","SIGNAL CHAIN"};
     static const char *const menus[]={"AUDIO","DISPLAY","SYSTEM","GLOBAL EQ","TAP TEMPO"};
     static const char *const titles[SM_MENUS]={"GLOBAL SETTINGS","AUDIO","DISPLAY","SYSTEM","AUDIO / GLOBAL EQ","TAP TEMPO"};
     unsigned i;char value[24];
@@ -491,9 +478,6 @@ static void render_popup(void)
 }
 static void render(void)
 {
-    /* 32j: 46 px blocks (was 42) so a 6-letter bold name (41 px) clears the frame;
-     * 8 px arrow gaps, 3 px left for the selection ring at both screen edges. */
-    static const unsigned xy[6][2]={{3,16},{57,16},{111,16},{111,46},{57,46},{3,46}};
     const FrostControlEffect *e=frost_control_find(editor.types[selected]);
     unsigned i;const char *message=editor_message();
     rect(0,0,160,80,BG);
@@ -507,27 +491,16 @@ static void render(void)
             if(current_preset<FROST_PRESETS && store_preset(current_preset))store_preset_name(current_preset,name);
             else {const char *t="UNSAVED";for(n=0;t[n];++n)name[n]=t[n];name[n]=0;}
             for(n=0;name[n];++n){unsigned c=(unsigned char)name[n];if(c>='a' && c<='z')c-=32;name[n]=(char)(c>=32 && c<=90?c:'*');}
-            text(5,3,name,INK);
+            text(5,3,name,globals.chain_size==FROST_CHAIN_LARGE?COLOR(120,190,255):INK);
         }
 #ifdef FROST_DSP_USAGE
         frost_render_dsp_usage();
 #else
         text(119,3,count,INK);
 #endif
-        arrow(49,27,56,27);arrow(103,27,110,27);arrow(134,38,134,45);arrow(110,57,103,57);arrow(56,57,49,57);
-        for(i=0;i<6;++i){
-            unsigned slot=editor.order[i];const FrostControlEffect *d=frost_control_find(editor.types[slot]);
-            unsigned empty=editor.types[slot]==FROST_EMPTY,on=!empty && editor.desired_enabled[slot];
-            int x=(int)xy[i][0],y=(int)xy[i][1];uint16_t color=empty?WIRE:effect_color(editor.types[slot]);
-            rect(x,y,46,22,on?color:BG);
-            line(x,y,x+45,y,color);line(x,y+21,x+45,y+21,color);line(x,y,x,y+21,color);line(x+45,y,x+45,y+21,color);
-            if(slot==selected){int r;for(r=2;r<=3;++r){
-                line(x-r,y-r,x+45+r,y-r,FOCUS);line(x-r,y+21+r,x+45+r,y+21+r,FOCUS);
-                line(x-r,y-r,x-r,y+21+r,FOCUS);line(x+45+r,y-r,x+45+r,y+21+r,FOCUS);
-            }}
-            text_bold(x+(46-(int)length(d->short_name)*7+1)/2,y+7,d->short_name,on?BG:MUTED);
-        }
-        text(5,72,message?message:e->name,INK);
+        {FrostChainShow v;v.types=editor.types;v.enabled=editor.desired_enabled;v.order=editor.order;v.count=FROST_SLOT_COUNT;v.selected=selected;
+         chain_view_draw(&v,globals.chain_size);}
+        if(message || globals.chain_size!=FROST_CHAIN_LARGE)text(5,72,message?message:e->name,INK);
     }else if(view==TYPE_CATEGORY || view==TYPE_MODEL){
         unsigned count=view==TYPE_CATEGORY?FROST_CATEGORIES:picker_count(pick_category);
         unsigned cursor=view==TYPE_CATEGORY?pick_category:pick_model,first=cursor>=4?cursor-3:0;
@@ -1173,6 +1146,7 @@ static void settings_turn(int d)
     case SET_TAP_TARGET:globals.tap_target=(unsigned)(((int)tap_target_now()+d%2+2)%2);midi_tap_target=255u;break;
     case SET_LED_ON:globals.led_on=(unsigned)(((int)globals.led_on+d%FROST_LED_ON_CHOICES+FROST_LED_ON_CHOICES)%FROST_LED_ON_CHOICES);break;
     case SET_LED_OFF:globals.led_off=(unsigned)(((int)globals.led_off+d%FROST_LED_OFF_CHOICES+FROST_LED_OFF_CHOICES)%FROST_LED_OFF_CHOICES);break;
+    case SET_CHAIN:globals.chain_size=(unsigned)(((int)globals.chain_size+d%3+3)%3);break;
     default:return;
     }
     settings_dirty=1;

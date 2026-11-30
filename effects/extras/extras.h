@@ -2,6 +2,7 @@
 #define FROST_EXTRAS_H
 /* 32l lightweight effects. Each kernel is its own overlay module and keeps its
  * whole state per slot (no workspace); every state fits FrostEffectState. */
+#include "../common/frost_dsp.h"
 #define FROST_ROTARY_LINE 16u
 typedef struct {
     float horn_phase,drum_phase,horn_rate,drum_rate,split,tone;
@@ -11,7 +12,7 @@ typedef struct { float phase; } FrostRingMod;
 typedef struct { float held,acc; } FrostCrusher;
 typedef struct { float phase,lo1,lo2,gl,gh; } FrostHarmTrem;
 typedef struct { float in_hp,mid_lp,out_hp,tone_lp,tone_hp,aa[4]; } FrostMuff;
-typedef struct { float bright; } FrostBoost;
+typedef struct { float bright; FrostKnobCache kc; float gain; } FrostBoost;   /* kc/gain: 9-slot knob cache */
 typedef struct { float env,gain; } FrostSwell;
 void frost_rotary_reset(FrostRotary *s);
 float frost_rotary_sample(FrostRotary *s,float x,const float *p);

@@ -112,7 +112,8 @@ FROST_HOT FROST_CORE FROST_NOINLINE FROST_AUDIO_RAM float frost_ds1_sample(Frost
 {
     float b,v,lp,hp,tone=p[1]*0.01f;
     b=frost_hp(&s->z[0],x,frost_onepole(100.0f))*4.0f;b=4.5f*frost_soft_clip(b*(1.0f/4.5f));
-    v=b*frost_taper_log(p[0],1.5f,6.06f);
+    if(frost_knobs_changed(&s->kc,p,1u))s->c[0]=frost_taper_log(p[0],1.5f,6.06f);   /* 9-slot work: cached */
+    v=b*s->c[0];
     v=4.5f*frost_soft_clip_aa_call(&s->z[8],v*(1.0f/4.5f));   /* 32d: ADAA1 (out of line: LARGE) */
     v=frost_lp(&s->z[1],v,frost_onepole(7200.0f));
     v=0.6f*frost_hard_clip_aa_call(&s->z[6],v*(1.0f/0.6f));
