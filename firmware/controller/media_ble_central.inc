@@ -263,6 +263,7 @@ static void cen_link_start(void)
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.req_sent++;
     cen.midi_handle = cen.cccd_handle = 0;
     cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0;
+    if ((cen.dbg_cfg[6] & 0x8000u) && cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = (uint16_t)(cen.dbg_cfg[5] & ~0x700u);   /* DEBUG: LINK base */
     if (cen.dbg_cfg[6] & 1u) EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[6] & 0x300u));   /* DEBUG */
     for (k = 0; k < 8u; k++) cen.dbg_stat[k] = 0;
     for (k = 0; k < 37u; k++) cen.ch_n[k] = cen.ch_ok[k] = 0;
@@ -474,17 +475,20 @@ static int cen_ll(const uint8_t *p, unsigned len)
         cen.enc = ENC_WAIT_START; return 1;
     case 0x05:                                                  /* LL_START_ENC_REQ: encrypt from here on */
         if (cen.enc != ENC_WAIT_START) return 1;
-        ble_e(cen.key, cen.skd, sk);
+        if (cen.dbg_cfg[3] & 2u) { uint8_t t[16]; for (i = 0; i < 8u; i++) { t[i] = cen.skd[8u + i]; t[8u + i] = cen.skd[i]; } ble_e(cen.key, t, sk); }
+        else ble_e(cen.key, cen.skd, sk);
+        if (cen.dbg_cfg[3] & 4u) for (i = 0; i < 4u; i++) { uint8_t t = cen.iv[i]; cen.iv[i] = cen.iv[4u + i]; cen.iv[4u + i] = t; }
         {   /* DEBUG: variants. cfg 0 LINK mask, 1 CNTL mask, 2 SK order (0 msb first), 3 IV order (0 lsb first),
              * 4 SK offset, 5 IV offset, 6 CCM offset */
-            unsigned sko = cen.dbg_cfg[4] ? cen.dbg_cfg[4] : C_SK, ivo = cen.dbg_cfg[5] ? cen.dbg_cfg[5] : C_IV, cco = C_CCMCNT;
+            unsigned sko = cen.dbg_cfg[4] ? cen.dbg_cfg[4] : C_SK, ivo = C_IV, cco = C_CCMCNT;
             for (i = 0; i < 6u; i++) EM16(CS_CONN + cco + 2u * i) = 0;
             if (cen.dbg_cfg[7] & 2u) EM16(CS_CONN + cco + 4u) = 0x80u;   /* DEBUG: TX direction bit */
             if (cen.dbg_cfg[7] & 4u) EM16(CS_CONN + cco + 10u) = 0x80u;  /* DEBUG: RX direction bit */
-            for (i = 0; i < 4u; i++) EM16(CS_CONN + ivo + 2u * i) = cen.dbg_cfg[3] ? (uint16_t)(cen.iv[7u - 2u * i] | cen.iv[6u - 2u * i] << 8) : (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
+            for (i = 0; i < 4u; i++) EM16(CS_CONN + ivo + 2u * i) = (cen.dbg_cfg[3] & 1u) ? (uint16_t)(cen.iv[7u - 2u * i] | cen.iv[6u - 2u * i] << 8) : (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
             for (i = 0; i < 8u; i++) EM16(CS_CONN + sko + 2u * i) = cen.dbg_cfg[2] == 1u ? (uint16_t)(sk[2u * i] | sk[2u * i + 1u] << 8) : cen.dbg_cfg[2] == 2u ? (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]) : (uint16_t)(sk[14u - 2u * i] << 8 | sk[15u - 2u * i]);
             EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | ((cen.dbg_cfg[7] & 1u) ? 0u : 0x300u) | cen.dbg_cfg[0]);
             EM16(CS_CONN + C_CNTL) = (uint16_t)(EM16(CS_CONN + C_CNTL) | cen.dbg_cfg[1]);
+            if (cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = cen.dbg_cfg[5];   /* DEBUG: the whole LINK word */
         }
         r[0] = 0x06; send(3, r, 1);                              /* LL_START_ENC_RSP, encrypted */
         cen.enc = ENC_WAIT_START_RSP; if (cen.dbg_enc_max < 3u) cen.dbg_enc_max = 3; return 1;
