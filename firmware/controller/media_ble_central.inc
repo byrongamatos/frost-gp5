@@ -45,6 +45,7 @@ static struct {
     uint8_t smp, enc, smp_reason, sec_req, with_bond, mic_err;
     uint8_t preq[7], pres[7], mrand[16], sconfirm[16], key[16], skd[16], iv[8];
     uint8_t bond, bond_peer[6], bond_ltk[16], bond_rand[8]; uint16_t bond_ediv;
+    uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16];
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
     uint32_t rng;
@@ -472,15 +473,20 @@ static int cen_ll(const uint8_t *p, unsigned len)
     case 0x05:                                                  /* LL_START_ENC_REQ: encrypt from here on */
         if (cen.enc != ENC_WAIT_START) return 1;
         ble_e(cen.key, cen.skd, sk);
-        for (i = 0; i < 6u; i++) EM16(CS_CONN + C_CCMCNT + 2u * i) = 0;
-        for (i = 0; i < 4u; i++) EM16(CS_CONN + C_IV + 2u * i) = (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
-        for (i = 0; i < 8u; i++) EM16(CS_CONN + C_SK + 2u * i) = (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]);
-        EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | 0x300u);
+        {   /* DEBUG: variants. cfg 0 LINK mask, 1 CNTL mask, 2 SK order (0 msb first), 3 IV order (0 lsb first),
+             * 4 SK offset, 5 IV offset, 6 CCM offset */
+            unsigned sko = cen.dbg_cfg[4] ? cen.dbg_cfg[4] : C_SK, ivo = cen.dbg_cfg[5] ? cen.dbg_cfg[5] : C_IV, cco = cen.dbg_cfg[6] ? cen.dbg_cfg[6] : C_CCMCNT;
+            for (i = 0; i < 6u; i++) EM16(CS_CONN + cco + 2u * i) = 0;
+            for (i = 0; i < 4u; i++) EM16(CS_CONN + ivo + 2u * i) = cen.dbg_cfg[3] ? (uint16_t)(cen.iv[7u - 2u * i] | cen.iv[6u - 2u * i] << 8) : (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
+            for (i = 0; i < 8u; i++) EM16(CS_CONN + sko + 2u * i) = cen.dbg_cfg[2] ? (uint16_t)(sk[2u * i] | sk[2u * i + 1u] << 8) : (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]);
+            EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[7] ? 0u : 0x300u) | cen.dbg_cfg[0]);
+            EM16(CS_CONN + C_CNTL) = (uint16_t)(EM16(CS_CONN + C_CNTL) | cen.dbg_cfg[1]);
+        }
         r[0] = 0x06; send(3, r, 1);                              /* LL_START_ENC_RSP, encrypted */
-        cen.enc = ENC_WAIT_START_RSP; return 1;
+        cen.enc = ENC_WAIT_START_RSP; if (cen.dbg_enc_max < 3u) cen.dbg_enc_max = 3; return 1;
     case 0x06:                                                  /* LL_START_ENC_RSP: the link is encrypted */
         if (cen.enc != ENC_WAIT_START_RSP) return 1;
-        cen.enc = ENC_ON;
+        cen.enc = ENC_ON; cen.dbg_enc_max = 4;
         if (cen.smp == SMP_WAIT_ENC) cen.smp = SMP_WAIT_KEYS;
         return 1;
     case 0x0D: case 0x11:                                       /* rejected: a key it lost; pair again */
@@ -579,6 +585,16 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
 {
     unsigned i, k;
     uint32_t w[10];
+    if (n >= 4u && q[2] == 0xF0) {                              /* DEBUG: F0 idx lo hi set a variant; F1 lo hi n peek; F2 lo hi b0 b1 poke */
+        if (n == 6u && q[3] < 8u) cen.dbg_cfg[q[3]] = (uint16_t)(q[4] | q[5] << 8);
+        p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF0;
+        for (i = 0, k = 3; i < 8u; i++) { p[k++] = (uint8_t)cen.dbg_cfg[i]; p[k++] = (uint8_t)(cen.dbg_cfg[i] >> 8); }
+        p[k++] = cen.dbg_enc_max; p[k++] = cen.mic_err; p[k++] = cen.smp; p[k++] = cen.enc;
+        if (n == 4u && q[3] == 1u) { cen.dbg_enc_max = 0; cen.mic_err = 0; }
+        return k;
+    }
+    if (n == 6u && q[2] == 0xF1 && q[5] <= 90u) { unsigned off = (unsigned)(q[3] | q[4] << 8); p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF1; for (i = 0; i < q[5] && off + i < 0x1000u; i++) p[3 + i] = EM8(off + i); return 3u + q[5]; }
+    if (n == 7u && q[2] == 0xF2) { unsigned off = (unsigned)(q[3] | q[4] << 8); if (off < 0x1000u && !(off & 1u)) EM16(off) = (uint16_t)(q[5] | q[6] << 8); p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF2; return 3; }
     if (n > 3u || max < 100u || (n == 3u && q[2] > FROST_BLE_CONTROLLER)) return 0;
     if (n == 3u) gp5_bt_set_enabled(q[2]);
     p[0] = 0x7e; p[1] = 0x23; p[2] = 1;
