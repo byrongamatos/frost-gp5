@@ -38,7 +38,7 @@ static struct {
     uint8_t map[5], map_valid;           /* the channel map learned: the next connection starts with it */
     uint8_t new_map[5], map_pending; uint16_t map_instant;
     uint32_t adv_seen, target_seen, req_sent, links, notifications;
-    uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8];
+    uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
     uint32_t rng;
 } cen;
@@ -49,6 +49,7 @@ static void cen_event_end(uint32_t fin);
 static void cen_after_event(int ran);
 static void cen_att(const uint8_t *p, unsigned len);
 static void cen_recover(void);
+static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len);
 
 #else
 
@@ -330,10 +331,24 @@ static void cen_att(const uint8_t *p, unsigned len)
         cen.att = CEN_ATT_ENABLE; break;
     case CEN_ATT_ENABLE:
         if (p[0] != 0x13) return;
-        cen.att = CEN_ATT_READY; cen.links++; cen.known = 1; cen.fails = 0; return;
+        cen.att = CEN_ATT_READY; cen.links++; cen.known = 1; cen.fails = 0;
+        { uint8_t r[3] = { 0x0A, (uint8_t)cen.midi_handle, (uint8_t)(cen.midi_handle >> 8) }; l2cap_send(4, r, 3); }   /* BLE-MIDI: the central reads it once */
+        return;
     default: return;
     }
     cen_att_send();
+}
+
+/* L2CAP signalling and SMP from the controller, as the central: a connection parameter update request gets an
+ * answer (declined), a security request gets "pairing not supported" */
+static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
+{
+    uint8_t r[6];
+    cen.dbg_last_ll[0] = (uint8_t)cid; cen.dbg_last_ll[1] = len ? p[0] : 0; cen.dbg_last_ll[2] = len > 1u ? p[1] : 0; cen.dbg_last_ll[3] = len > 4u ? p[4] : 0;
+    cen.dbg_sig++;
+    if (cid == 5 && len >= 4u && p[0] == 0x12) { r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 1; r[5] = 0; l2cap_send(5, r, 6); return 1; }
+    if (cid == 6 && len && p[0] == 0x0B) { r[0] = 0x05; r[1] = 0x05; l2cap_send(6, r, 2); return 1; }
+    return 0;
 }
 
 /* channel selection #1: the data channel an event on unmapped channel u really used */
@@ -439,7 +454,7 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
     for (i = 0; i < 6u; i++) p[k++] = cen.dbg_last_notify[i];
     for (i = 0; i < 6u; i++) p[k++] = cen.dbg_last_att[i];
     for (i = 0; i < 4u; i++) p[k++] = cen.dbg_last_ll[i];
-    p[k++] = (uint8_t)cen.midi_handle; p[k++] = (uint8_t)cen.cccd_handle; p[k++] = (uint8_t)cen.dbg_att_other; p[k++] = (uint8_t)ble.rx_err;
+    p[k++] = (uint8_t)cen.midi_handle; p[k++] = (uint8_t)cen.cccd_handle; p[k++] = (uint8_t)cen.dbg_att_other; p[k++] = cen.dbg_sig;
     return k;
 }
 

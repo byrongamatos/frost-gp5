@@ -20,7 +20,7 @@ def name(table,i):return table[i] if i<len(table) else str(i)
 
 def decode(r):
     """The 64-byte 7E 23 reply as a dictionary."""
-    if len(r)!=64 or r[0]!=0x7e or r[1]!=0x23 or r[2]!=1:raise ValueError('not a 7E 23 status')
+    if len(r)<64 or r[0]!=0x7e or r[1]!=0x23 or r[2]!=1:raise ValueError('not a 7E 23 status')
     adverts,heard,requests,links,connects,disconnects,answered,missed,notifications,errors=struct.unpack_from('<10I',r,24)
     events=answered+missed
     return dict(mode=name(MODES,r[3]),state=name(STATES,r[4]),central=bool(r[5]),discovery=name(DISCOVERY,r[6]),
