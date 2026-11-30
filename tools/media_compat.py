@@ -82,7 +82,7 @@ def apply(stage,source):
             s=replace(s,'        if (ble.state == BLE_ADVERTISING && ble.events == seen) {',
                 '        if ((ble.state == BLE_ADVERTISING || ble.state >= BLE_SCANNING) && ble.events == seen) {')
             s=replace(s,'    uint32_t now = gp5_ms(), on;',
-                '    uint32_t now = gp5_ms(), on;\n    if (ble.state == BLE_OFF) return;')
+                '    uint32_t now = gp5_ms(), on;\n    if (ble.state == BLE_OFF) return;\n    if (cen.fault) { cen_recover(); return; }')
             s=replace(s,'    tr(0x10 | was, st);',
                 '    if (was == BLE_OFF) return;\n    tr(0x10 | was, st);')
             s=replace(s,'    tr(0x20, st);',

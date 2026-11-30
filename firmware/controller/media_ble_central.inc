@@ -38,11 +38,13 @@ static struct {
     uint32_t early[4];                   /* the link's first 128 events: bit set = a packet came back */
     uint16_t err_type;                   /* the core's error types seen (BLE + 0x60) */
     uint8_t fault;                       /* the core reported an error: restart it from the main loop */
+    uint16_t recoveries;
     struct { uint8_t addr[6], flags, rssi, ch, count, name[8]; } adv[CEN_ADV_N];
     uint32_t trace[CEN_TRACE_N], trace_n;
 } cen;
 
 static void cen_tr(uint32_t code, uint32_t v);
+static void cen_recover(void);
 static void cen_schedule(uint32_t after);
 static void cen_adv_rx(const uint8_t *p, unsigned len, uint16_t ph, uint16_t chass);
 static void cen_event_end(uint32_t fin);
@@ -392,14 +394,14 @@ static void cen_after_event(int ran)
     cen_conn_schedule(cn.base);
 }
 
-/* The core stops scheduling after an error (BLE + 0x60 says which): its soft reset, registers kept */
-static void cen_core_reset(void)
+/* Main loop: the core reported an error (BLE + 0x60 says which) and no longer schedules events: start it again
+ * in the same mode (gp5_bt_set_enabled resets the core) */
+static void cen_recover(void)
 {
-    uint32_t k = 0;
-    BIT_SET(BLE + 0x00, 1u << 8, 0);
-    R32(BLE + 0x00) |= 1u << 31;
-    while ((R32(BLE + 0x00) & (1u << 31)) && ++k < 10000u) { }
-    cen.fault = 0;
+    unsigned mode = frost_ble_mode;
+    cen.recoveries++;
+    gp5_bt_set_enabled(0);
+    gp5_bt_set_enabled((int)mode);
 }
 
 /* 7E 23: Bluetooth status and development access (firmware/controller/media_io.c).
@@ -429,6 +431,7 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         p[k++] = cen.peer_type; p[k++] = cen.peer_rssi; p[k++] = (uint8_t)(cen.have | cen.peer_ch << 1); p[k++] = cen.att_error;
         p[k++] = (uint8_t)cen.midi_handle; p[k++] = (uint8_t)cen.cccd_handle; p[k++] = (uint8_t)cen.attempt; p[k++] = (uint8_t)cen.notifications;
         p[k++] = (uint8_t)cen.err_type; p[k++] = (uint8_t)(cen.err_type >> 8);
+        p[k++] = (uint8_t)cen.recoveries;
         return k;
     case 2: {
         unsigned space = n > 3u ? q[3] : 0u, count = n > 6u ? q[6] : 0u;
@@ -481,13 +484,9 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         p[k++] = (uint8_t)ble.synced; p[k++] = (uint8_t)(ble.synced >> 8); p[k++] = (uint8_t)(ble.synced >> 16); p[k++] = (uint8_t)(ble.synced >> 24);
         p[k++] = (uint8_t)ble.missed; p[k++] = (uint8_t)(ble.missed >> 8); p[k++] = (uint8_t)(ble.missed >> 16); p[k++] = (uint8_t)(ble.missed >> 24);
         return k;
-    case 8: {                                                   /* restart the core (after an error), same mode */
-        unsigned mode = frost_ble_mode;
-        gp5_bt_set_enabled(0);
-        cen_core_reset();
-        gp5_bt_set_enabled((int)mode);
+    case 8:                                                     /* restart the core, same mode */
+        cen_recover();
         return k;
-    }
     default: return 0;
     }
 }
