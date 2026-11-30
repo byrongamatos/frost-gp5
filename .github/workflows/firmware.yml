@@ -1,0 +1,72 @@
+# Fork-only development aid: builds the release-profile firmware image on every push so a
+# contributor without an x86-64 Linux machine can test on their own pedal. Not part of upstream.
+name: Firmware build
+on:
+  push:
+    branches: ['ci-build', 'ci-baseline-*', 'ble-controller*']
+  workflow_dispatch:
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    env:
+      FROST_WORK: ${{ github.workspace }}/../frost-work
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prerequisites
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y clang cmake build-essential xz-utils curl ca-certificates libc6-i386
+          mkdir -p "$FROST_WORK"
+      - name: Compiler archive cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../frost-work/compiler-archives
+          key: frost-compilers-${{ hashFiles('tools/fetch_pinned_toolchains.py', 'tools/setup_toolchains.sh') }}
+      - name: Pinned platform
+        run: |
+          python tools/fetch_platform.py --destination "$FROST_WORK/OpenGP5"
+          python tools/fetch_platform.py --component media --destination "$FROST_WORK/OpenGP5Media"
+      - name: Compilers
+        run: |
+          python tools/fetch_pinned_toolchains.py --output "$FROST_WORK/compiler-archives"
+          bash tools/setup_toolchains.sh "$FROST_WORK/compiler-archives" "$FROST_WORK/toolchains"
+      - name: Built-in cabinet
+        run: |
+          curl -fL https://github.com/freelender/frost-gp5/releases/download/v0.1.1/01-cookie-monster.wav -o "$FROST_WORK/01-cookie-monster.wav"
+          echo "48b4e8dc8bde8595f8b8153128e99debd981c30b2b7a427e8bf8f3db0a84f49f  $FROST_WORK/01-cookie-monster.wav" | sha256sum --check
+      - name: Stage and build
+        run: |
+          python tools/prepare_gp5.py \
+            --platform "$FROST_WORK/OpenGP5" \
+            --media-platform "$FROST_WORK/OpenGP5Media" \
+            --stage "$FROST_WORK/gp5-release" \
+            --audio-input adc --audio-output line-test \
+            --control-scheduler --large-code --xflash --overlays \
+            --reverb-int16 --dsp-usage --ir-link \
+            --cab-ir "$FROST_WORK/01-cookie-monster.wav" --cab-ir-taps 512
+          bash tools/build_gp5.sh "$FROST_WORK/gp5-release" "$FROST_WORK/toolchains"
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p "$FROST_WORK/out"
+          cp "$FROST_WORK"/gp5-release/build/GP5_Frost_line_test.bin "$FROST_WORK/out/" 2>/dev/null || true
+          cp "$FROST_WORK"/gp5-release/frost-input.json "$FROST_WORK/out/" 2>/dev/null || true
+          find "$FROST_WORK/gp5-release" -maxdepth 4 \( -name '*.map' -o -name '*.elf' \) -path '*nds32*' -exec cp {} "$FROST_WORK/out/" \; 2>/dev/null || true
+          (cd "$FROST_WORK/out" && sha256sum * || true)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frost-firmware
+          path: ${{ github.workspace }}/../frost-work/out
+      - name: Host tests
+        env:
+          CC: clang
+          PYTHONDONTWRITEBYTECODE: 1
+        run: python -m unittest discover -s tests
