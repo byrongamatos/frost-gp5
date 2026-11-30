@@ -27,7 +27,8 @@ def status(r):
         disconnects=w[7]&0xFFFFFF,last_reason='%02X'%(w[7]>>24),midi_rx=w[8],adv_seen=w[9],target_seen=w[10],
         requests_sent=w[11],links=w[12],ll_rx=w[13],att_rx=w[14],tx_ok=w[15],rx_none=w[16],trace_n=w[17],
         peer=':'.join('%02X'%b for b in reversed(t[0:6])),peer_random=bool(t[6]),peer_rssi=t[7],heard=bool(t[8]&1),
-        peer_channel=t[8]>>1,att_error=t[9],midi_handle=t[10],cccd_handle=t[11],attempt=t[12],notifications=t[13])
+        peer_channel=t[8]>>1,att_error=t[9],midi_handle=t[10],cccd_handle=t[11],attempt=t[12],notifications=t[13],
+        error_types='%04X'%(t[14]|t[15]<<8) if len(t)>15 else None)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

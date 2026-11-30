@@ -35,10 +35,14 @@ static struct {
     uint16_t attempt;                    /* connection attempts (the anchor sweep) */
     uint32_t adv_seen, target_seen, req_sent, links, link_lost, notifications;
     uint32_t rng;
+    uint32_t early[4];                   /* the link's first 128 events: bit set = a packet came back */
+    uint16_t err_type;                   /* the core's error types seen (BLE + 0x60) */
+    uint8_t fault;                       /* the core reported an error: restart it from the main loop */
     struct { uint8_t addr[6], flags, rssi, ch, count, name[8]; } adv[CEN_ADV_N];
     uint32_t trace[CEN_TRACE_N], trace_n;
 } cen;
 
+static void cen_tr(uint32_t code, uint32_t v);
 static void cen_schedule(uint32_t after);
 static void cen_adv_rx(const uint8_t *p, unsigned len, uint16_t ph, uint16_t chass);
 static void cen_event_end(uint32_t fin);
@@ -277,6 +281,7 @@ static void cen_link_start(void)
     cccd[0] = cccd[1] = 0; ble.midi_notify = 0;
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.att_error = 0; cen.attempt++; cen.req_sent++;
     cen.midi_handle = cen.cccd_handle = 0;
+    cen.early[0] = cen.early[1] = cen.early[2] = cen.early[3] = 0;
     ble.state = BLE_CONNECTED; ble.connects++; ble.first_synced = 0; ble.interval = cn.interval;
     cen_tr(0x17, cn.base); cen_tr(0x18, cn.fine);
     cen_conn_schedule(cn.base);
@@ -366,8 +371,9 @@ static void cen_after_event(int ran)
     if (cn.evt < 6u) {
         try_.ch[cn.evt] = (uint8_t)(EM16(CS_CONN + C_HOP) & 0x3Fu);
         try_.fs[cn.evt] = (uint8_t)((ran ? 1u : 0u) | ((EM16(CS_CONN + C_FSYNC) & 0x8000u) ? 2u : 0u) | (cn.got_rx ? 4u : 0u));
-        cen_tr(0x40 + cn.evt, (uint32_t)try_.fs[cn.evt] << 16 | EM16(CS_CONN + C_FSYNC));
+        cen_tr(0x40 + cn.evt, (uint32_t)try_.fs[cn.evt] << 21 | (uint32_t)try_.ch[cn.evt] << 15 | (EM16(CS_CONN + C_FSYNC) & 0x7FFFu));
     }
+    if (cn.evt < 128u && ran && cn.got_rx) cen.early[cn.evt >> 5] |= 1u << (cn.evt & 31u);
     if (!ran) skip_channel();
     cn.unmapped = (uint8_t)((cn.unmapped + cn.hop) % 37u);
     if (ran && cn.got_rx) { cn.since_rx = 0; ble.synced++; }
@@ -386,10 +392,21 @@ static void cen_after_event(int ran)
     cen_conn_schedule(cn.base);
 }
 
+/* The core stops scheduling after an error (BLE + 0x60 says which): its soft reset, registers kept */
+static void cen_core_reset(void)
+{
+    uint32_t k = 0;
+    BIT_SET(BLE + 0x00, 1u << 8, 0);
+    R32(BLE + 0x00) |= 1u << 31;
+    while ((R32(BLE + 0x00) & (1u << 31)) && ++k < 10000u) { }
+    cen.fault = 0;
+}
+
 /* 7E 23: Bluetooth status and development access (firmware/controller/media_io.c).
  * [sub]: 0 status; 1 [mode] set the mode, not saved; 2 [space][lo][hi][n] read (0 exchange memory bytes,
  * 1 BLE core words, 2 BT core words); 3 [space][lo][hi][b0..b3] write (exchange memory: 16 bits);
- * 4 [index][lo][hi] set a tuning value; 5 [from lo][from hi] the trace; 6 [index] an advertiser heard. */
+ * 4 [index][lo][hi] set a tuning value; 5 [from lo][from hi] the trace; 6 [index] an advertiser heard;
+ * 7 the link's first events; 8 restart the core. */
 unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
 {
     unsigned sub = n > 2u ? q[2] : 0u, i, k = 3, off = n > 5u ? (unsigned)(q[4] | q[5] << 8) : 0u;
@@ -411,6 +428,7 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         for (i = 0; i < 6u; i++) p[k++] = cen.peer[i];
         p[k++] = cen.peer_type; p[k++] = cen.peer_rssi; p[k++] = (uint8_t)(cen.have | cen.peer_ch << 1); p[k++] = cen.att_error;
         p[k++] = (uint8_t)cen.midi_handle; p[k++] = (uint8_t)cen.cccd_handle; p[k++] = (uint8_t)cen.attempt; p[k++] = (uint8_t)cen.notifications;
+        p[k++] = (uint8_t)cen.err_type; p[k++] = (uint8_t)(cen.err_type >> 8);
         return k;
     case 2: {
         unsigned space = n > 3u ? q[3] : 0u, count = n > 6u ? q[6] : 0u;
@@ -457,6 +475,19 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         p[k++] = cen.adv[q[3]].flags; p[k++] = cen.adv[q[3]].rssi; p[k++] = cen.adv[q[3]].ch; p[k++] = cen.adv[q[3]].count;
         for (i = 0; i < 8u; i++) p[k++] = cen.adv[q[3]].name[i];
         return k;
+    case 7:
+        for (i = 0; i < 4u; i++) { p[k++] = (uint8_t)cen.early[i]; p[k++] = (uint8_t)(cen.early[i] >> 8); p[k++] = (uint8_t)(cen.early[i] >> 16); p[k++] = (uint8_t)(cen.early[i] >> 24); }
+        p[k++] = (uint8_t)cn.evt; p[k++] = (uint8_t)(cn.evt >> 8);
+        p[k++] = (uint8_t)ble.synced; p[k++] = (uint8_t)(ble.synced >> 8); p[k++] = (uint8_t)(ble.synced >> 16); p[k++] = (uint8_t)(ble.synced >> 24);
+        p[k++] = (uint8_t)ble.missed; p[k++] = (uint8_t)(ble.missed >> 8); p[k++] = (uint8_t)(ble.missed >> 16); p[k++] = (uint8_t)(ble.missed >> 24);
+        return k;
+    case 8: {                                                   /* restart the core (after an error), same mode */
+        unsigned mode = frost_ble_mode;
+        gp5_bt_set_enabled(0);
+        cen_core_reset();
+        gp5_bt_set_enabled((int)mode);
+        return k;
+    }
     default: return 0;
     }
 }
