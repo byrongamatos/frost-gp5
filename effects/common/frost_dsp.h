@@ -37,6 +37,19 @@ static inline float frost_hard_clip(float x)
 static inline float frost_germanium_clip(float x)
 {return x/(1.0f+(x<0.0f?-x:x));}
 static inline float frost_absf(float x){return x<0.0f?-x:x;}
+/* 9-slot work: knob-derived values cached in a kernel's state. A kernel
+ * recomputes them (with the same expressions, so results are bit-identical)
+ * only when the raw bits of its first n parameters change. Slot state is not
+ * cleared on a type change, so the cache carries a tag and keys XORed with it:
+ * leftover bytes from another type cannot pass as a valid entry. */
+#define FROST_KNOB_TAG 0x9e3779b9u
+typedef struct { uint32_t tag,key[4]; } FrostKnobCache;
+static inline __attribute__((always_inline)) int frost_knobs_changed(FrostKnobCache *c,const float *p,unsigned n)
+{
+    union {float f;uint32_t u;} b;unsigned i;int changed=c->tag!=FROST_KNOB_TAG;
+    for(i=0;i<n;++i){b.f=p[i];b.u^=FROST_KNOB_TAG;if(c->key[i]!=b.u){c->key[i]=b.u;changed=1;}}
+    c->tag=FROST_KNOB_TAG;return changed;
+}
 /* Overlay modules run from a relocated copy: these always-inline helpers
  * reach shared code through the absolute far pointers there. */
 /* The rare large-jump tails of the ADAA helpers are out of line (flash), so

@@ -5,8 +5,10 @@
  * topology: filter placement, clipping element/location, tone network and
  * gain law differ per model (see README.md). Per-instance state only; no
  * workspace. Parameters use the library's human units (knobs 0..100). */
+#include "../common/frost_dsp.h"
 #define FROST_DRIVE_STATE 12u
-typedef struct { float z[FROST_DRIVE_STATE]; } FrostDrive;
+/* z: signal state (cleared by reset). kc/c: knob-derived values (9-slot work). */
+typedef struct { float z[FROST_DRIVE_STATE]; FrostKnobCache kc; float c[6]; } FrostDrive;
 void frost_drive_reset(FrostDrive *s);
 float frost_ts_sample(FrostDrive *s,float x,const float *p);
 float frost_bd2_sample(FrostDrive *s,float x,const float *p);

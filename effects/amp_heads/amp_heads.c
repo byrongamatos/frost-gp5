@@ -36,100 +36,107 @@ FROST_XCODE FROST_COLD void frost_amphead_reset(FrostAmpHead *s,unsigned voice)
 }
 
 #include "../../engine/overlay_far_on.h"
-FROST_FINLINE float frost_amphead_tone(FrostAmpHead *s,float x,const float *p)
+/* Voice structure: input high-pass and drive, then one (clean voices) or three
+ * (lead voices UK-800, CALI, BROWN) asymmetric triode-like clip stages at 2x
+ * (two nonlinear substeps with linear interpolation and two-pole reduction;
+ * reduces aliasing, does not make high gain alias-free), the loaded tone
+ * network (a compact approximation, not an exact passive RC solver), the power
+ * stage with sag, presence/AC30 CUT and the low shelf. The lead voices add a
+ * second pre-clip high-pass (once per input sample), a ~5 kHz Miller low-pass
+ * before each stage and decimation low-passes at 8 kHz on the 2x rate (host,
+ * GAIN 80: aliasing 26-33 dB -> 43-51 dB below the note). */
+#if defined(__GNUC__) && !defined(__clang__)
+#define FROST_AMPHEAD_OPT __attribute__((optimize("fp-contract=off")))
+#else
+#define FROST_AMPHEAD_OPT
+#endif
+/* Two soft clips (x(27+x^2)/(27+9x^2), +-1 beyond +-3) sharing one divide:
+ * a/b, c/d = a*d/(b*d), c*b/(b*d). Same curve as frost_soft_clip within
+ * float rounding; the denominators stay in [27,108], so b*d cannot overflow. */
+FROST_FINLINE FROST_AMPHEAD_OPT void frost_amphead_clip2(float *u,float *v)
 {
-    float b=p[1]*.01f,m=p[2]*.01f,t=p[3]*.01f;
-    float lo=frost_lp(&s->low,x,s->low_hz),rest=x-lo;
-    float mid=frost_lp(&s->mid,rest,s->high_hz),hi=rest-mid;
-    /* Shared loaded tone network: changing bass/treble also changes loading.
-     * This is a compact approximation, not an exact passive RC solver. */
-    return (lo*(.2f+2.4f*b*b)+mid*s->mid_voice*(.12f+2.0f*m*m)+
-            hi*(.2f+2.4f*t*t))/(.7f+.25f*b+.2f*t);
+    float x=*u,y=*v,nx,dx,ny,dy,r;
+    if(x>3.0f){nx=1.0f;dx=1.0f;}else if(x< -3.0f){nx=-1.0f;dx=1.0f;}else{float x2=x*x;nx=x*(27.0f+x2);dx=27.0f+9.0f*x2;}
+    if(y>3.0f){ny=1.0f;dy=1.0f;}else if(y< -3.0f){ny=-1.0f;dy=1.0f;}else{float y2=y*y;ny=y*(27.0f+y2);dy=27.0f+9.0f*y2;}
+    r=1.0f/(dx*dy);*u=nx*dy*r;*v=ny*dx*r;
 }
-FROST_NOINLINE FROST_OVL(ampheads) float frost_amphead_sample(FrostAmpHead *s,float x,const float *p)
+/* The same pair for the biased triode stages, returning clip(x)-clip(bias)
+ * as (n*K-nb*d)/(d*K) with K, nb the bias's denominator and numerator: it
+ * is exactly 0 when x equals the bias, so silence stays exactly silent. */
+FROST_FINLINE FROST_AMPHEAD_OPT void frost_amphead_clip2b(float *u,float *v,float bias,float K,float nb)
 {
-    float gain=p[0]*.01f,master=p[5]*.02f,detail=p[4]*.01f;
-    float drive=.2f+s->drive*gain*gain,wet=0.0f;
-    float supply=1.0f/(1.0f+s->sag*s->envelope),y,a;
-    /* Cascaded lead voices (UK-800, CALI, BROWN): a ~5 kHz low-pass before
-     * each clipping stage (like a tube stage's Miller roll-off) and the
-     * decimation low-passes at their true 8 kHz on the 2x rate (they were
-     * set for 44.1 kHz, i.e. ~16 kHz). Measured on the host at GAIN 80:
-     * aliasing 26-33 dB -> 43-51 dB below the note. Clean voices unchanged. */
-    unsigned lead=s->voice>=4u,stages=lead?3u:1u;float aa=lead?frost_onepole(4000.0f):frost_onepole(8000.0f),ml=frost_onepole(2500.0f);
-    unsigned sub,j;
-    /* Second pre-clip pole once per input sample (2x the 2x-rate coefficient). */
-    if(lead)x=frost_hp(&s->tight,x,2.0f*s->input_hp);
-    /* Two nonlinear substeps, linear interpolation and two-pole reduction.
-     * Reduces aliasing; does not make high gain alias-free. Tone position is
-     * pre-power for cleans/chime, post-cascade for the lead voices. */
-    for(sub=0;sub<2u;++sub){
-        y=sub?x:.5f*(s->previous+x);
-        y=frost_hp(&s->hp[0],y,s->input_hp);
-            y*=drive;
-        for(j=0;j<stages;++j){
-            if(j)y=frost_hp(&s->hp[j],y,s->inter_hp)*s->stage_drive;
-            if(lead)y=frost_lp(&s->miller[j],y,ml);
-            /* Asymmetric smooth triode-like stages with zero at zero input. */
-            y=frost_soft_clip(y+s->bias)-s->zero;
-        }
-        y=frost_amphead_tone(s,y,p);
-        a=(.2f+master*master)*s->power_drive*supply;
-        y=frost_soft_clip(y*a)/(.2f+s->power_drive);
-        a=y-frost_lp(&s->presence,y,frost_onepole(1500.0f));
-        /* AC30 CUT rises toward darker; other voices add presence/brightness. */
-        y+=a*(s->voice==2u?-1.5f*detail:s->brightness*2.0f*detail);
-        a=frost_lp(&s->bass,y,frost_onepole(60.0f));
-        y+=(lead?1.0f:.05f)*a;
-        y=frost_lp(&s->aa[0],y,aa);
-        wet+=frost_lp(&s->aa[1],y,aa);
-    }
-    s->previous=x;y=.5f*wet;
-    a=frost_absf(y);s->envelope+=(a-s->envelope)*frost_time_ms(a>s->envelope?20.0f:180.0f);
-    y=frost_hp(&s->dc,y,frost_onepole(15.0f));
-    return y*s->trim*master*frost_level(p[6]);
+    float x=*u+bias,y=*v+bias,nx,dx,ny,dy,r;
+    if(x>3.0f){nx=1.0f;dx=1.0f;}else if(x< -3.0f){nx=-1.0f;dx=1.0f;}else{float x2=x*x;nx=x*(27.0f+x2);dx=27.0f+9.0f*x2;}
+    if(y>3.0f){ny=1.0f;dy=1.0f;}else if(y< -3.0f){ny=-1.0f;dy=1.0f;}else{float y2=y*y;ny=y*(27.0f+y2);dy=27.0f+9.0f*y2;}
+    nx=nx*K-nb*dx;ny=ny*K-nb*dy;dx*=K;dy*=K;
+    r=1.0f/(dx*dy);*u=nx*dy*r;*v=ny*dx*r;
 }
-/* The block path keeps the scalar arithmetic and nonlinear states, but
- * derives unchanged controls once per chunk rather than twice per sample.
- * The original sample kernel remains the fallback/reference for CUT policy. */
-FROST_NOINLINE FROST_OVL(ampheads) void frost_amphead_block(void *state,const float *x,float *out,unsigned n,const float *p,const float *p_start)
+/* 9-slot work (2026-11-30): the block path runs both 2x substeps of a sample
+ * side by side, stage by stage. Every filter still sees the same inputs in
+ * the same order as frost_amphead_sample (substep 0, then 1), so only the
+ * shared clip divide and the per-block reciprocals differ, at float-rounding
+ * level. State lives in locals for the whole block, and the lead (3-stage)
+ * and clean (1-stage) voices are separate loops. The sample kernel remains
+ * the fallback/reference for CUT policy and knob ramps. */
+FROST_FINLINE FROST_AMPHEAD_OPT void frost_amphead_run(FrostAmpHead *s,const float *x,float *out,unsigned n,const float *p,unsigned lead)
 {
-    FrostAmpHead *s=(FrostAmpHead *)state;unsigned i,sub,j;
     float gain=p[0]*.01f,master=p[5]*.02f,detail=p[4]*.01f;
     float b=p[1]*.01f,m=p[2]*.01f,t=p[3]*.01f;
     float drive=.2f+s->drive*gain*gain,power=(.2f+master*master)*s->power_drive;
-    float low=.2f+2.4f*b*b,mid=.12f+2.0f*m*m,high=.2f+2.4f*t*t;
-    float denominator=.7f+.25f*b+.2f*t,level=frost_level(p[6]);
+    float low=.2f+2.4f*b*b,mid=(.12f+2.0f*m*m)*s->mid_voice,high=.2f+2.4f*t*t;
+    float inv_den=1.0f/(.7f+.25f*b+.2f*t),inv_power=1.0f/(.2f+s->power_drive);
     float presence=s->voice==2u?-1.5f*detail:s->brightness*2.0f*detail;
-    unsigned lead=s->voice>=4u,stages=lead?3u:1u;float aa=lead?frost_onepole(4000.0f):frost_onepole(8000.0f),ml=frost_onepole(2500.0f);
-    float tight=2.0f*s->input_hp;
-    (void)p_start;
+    float aa=lead?frost_onepole(4000.0f):frost_onepole(8000.0f),ml=frost_onepole(2500.0f);
+    float pc=frost_onepole(1500.0f),bc=frost_onepole(60.0f),dcc=frost_onepole(15.0f),bass_mix=lead?1.0f:.05f;
+    float attack=frost_time_ms(20.0f),release=frost_time_ms(180.0f),out_gain=s->trim*master*frost_level(p[6]);
+    float tight=2.0f*s->input_hp,ihp=s->input_hp,ihp2=s->inter_hp,sd=s->stage_drive,bias=s->bias;
+    float b2=bias*bias,K=27.0f+9.0f*b2,nb=bias*(27.0f+b2);   /* clip(bias)=nb/K; |bias|<=0.18 */
+    float lo_hz=s->low_hz,hi_hz=s->high_hz,sag=s->sag;
+    float zt=s->tight,h0=s->hp[0],h1=s->hp[1],h2=s->hp[2],m0=s->miller[0],m1=s->miller[1],m2=s->miller[2];
+    float zl=s->low,zm=s->mid,zp=s->presence,zb=s->bass,a0=s->aa[0],a1=s->aa[1],zd=s->dc,env=s->envelope,prev=s->previous;
+    unsigned i;
     for(i=0;i<n;++i){
-        float input=lead?frost_hp(&s->tight,x[i],tight):x[i],supply=1.0f/(1.0f+s->sag*s->envelope),y,a,wet=0.0f;
-        for(sub=0;sub<2u;++sub){
-            float lo,rest,md,hi;
-            y=sub?input:.5f*(s->previous+input);
-            y=frost_hp(&s->hp[0],y,s->input_hp);
-            y*=drive;
-            for(j=0;j<stages;++j){
-                if(j)y=frost_hp(&s->hp[j],y,s->inter_hp)*s->stage_drive;
-                if(lead)y=frost_lp(&s->miller[j],y,ml);
-                y=frost_soft_clip(y+s->bias)-s->zero;
-            }
-            lo=frost_lp(&s->low,y,s->low_hz);rest=y-lo;
-            md=frost_lp(&s->mid,rest,s->high_hz);hi=rest-md;
-            y=(lo*low+md*s->mid_voice*mid+hi*high)/denominator;
-            a=power*supply;y=frost_soft_clip(y*a)/(.2f+s->power_drive);
-            a=y-frost_lp(&s->presence,y,frost_onepole(1500.0f));y+=a*presence;
-            a=frost_lp(&s->bass,y,frost_onepole(60.0f));y+=(lead?1.0f:.05f)*a;
-            y=frost_lp(&s->aa[0],y,aa);
-            wet+=frost_lp(&s->aa[1],y,aa);
+        float in=x[i],u,v,lu,lv,ru,rv,mu,mv,c,w;
+        if(lead){zt+=tight*(in-zt);in-=zt;}
+        u=.5f*(prev+in);v=in;
+        h0+=ihp*(u-h0);u-=h0;u*=drive;
+        h0+=ihp*(v-h0);v-=h0;v*=drive;
+        if(lead){
+            m0+=ml*(u-m0);u=m0;m0+=ml*(v-m0);v=m0;
+            frost_amphead_clip2b(&u,&v,bias,K,nb);
+            h1+=ihp2*(u-h1);u=(u-h1)*sd;h1+=ihp2*(v-h1);v=(v-h1)*sd;
+            m1+=ml*(u-m1);u=m1;m1+=ml*(v-m1);v=m1;
+            frost_amphead_clip2b(&u,&v,bias,K,nb);
+            h2+=ihp2*(u-h2);u=(u-h2)*sd;h2+=ihp2*(v-h2);v=(v-h2)*sd;
+            m2+=ml*(u-m2);u=m2;m2+=ml*(v-m2);v=m2;
+            frost_amphead_clip2b(&u,&v,bias,K,nb);
+        }else{
+            frost_amphead_clip2b(&u,&v,bias,K,nb);
         }
-        s->previous=input;y=.5f*wet;
-        a=frost_absf(y);s->envelope+=(a-s->envelope)*frost_time_ms(a>s->envelope?20.0f:180.0f);
-        y=frost_hp(&s->dc,y,frost_onepole(15.0f));out[i]=y*s->trim*master*level;
+        zl+=lo_hz*(u-zl);lu=zl;ru=u-lu;zm+=hi_hz*(ru-zm);mu=zm;
+        zl+=lo_hz*(v-zl);lv=zl;rv=v-lv;zm+=hi_hz*(rv-zm);mv=zm;
+        u=(lu*low+mu*mid+(ru-mu)*high)*inv_den;
+        v=(lv*low+mv*mid+(rv-mv)*high)*inv_den;
+        c=power/(1.0f+sag*env);u*=c;v*=c;
+        frost_amphead_clip2(&u,&v);u*=inv_power;v*=inv_power;
+        zp+=pc*(u-zp);u+=(u-zp)*presence;zb+=bc*(u-zb);u+=bass_mix*zb;a0+=aa*(u-a0);a1+=aa*(a0-a1);w=a1;
+        zp+=pc*(v-zp);v+=(v-zp)*presence;zb+=bc*(v-zb);v+=bass_mix*zb;a0+=aa*(v-a0);a1+=aa*(a0-a1);w+=a1;
+        prev=in;w*=.5f;
+        c=frost_absf(w);env+=(c-env)*(c>env?attack:release);
+        zd+=dcc*(w-zd);out[i]=(w-zd)*out_gain;
     }
+    s->tight=zt;s->hp[0]=h0;s->hp[1]=h1;s->hp[2]=h2;s->miller[0]=m0;s->miller[1]=m1;s->miller[2]=m2;
+    s->low=zl;s->mid=zm;s->presence=zp;s->bass=zb;s->aa[0]=a0;s->aa[1]=a1;s->dc=zd;s->envelope=env;s->previous=prev;
 }
+FROST_NOINLINE FROST_OVL(ampheads) FROST_AMPHEAD_OPT void frost_amphead_block(void *state,const float *x,float *out,unsigned n,const float *p,const float *p_start)
+{
+    FrostAmpHead *s=(FrostAmpHead *)state;(void)p_start;
+    frost_amphead_run(s,x,out,n,p,s->voice>=4u);
+}
+/* The per-sample entry (knob ramps, CUT policy) is the block kernel with one
+ * sample, so both paths produce identical output by construction. */
+FROST_NOINLINE FROST_OVL(ampheads) float frost_amphead_sample(FrostAmpHead *s,float x,const float *p)
+{float y;frost_amphead_block(s,&x,&y,1u,p,0);return y;}
 #include "../../engine/overlay_far_off.h"
 
 #ifdef FROST_OVERLAYS

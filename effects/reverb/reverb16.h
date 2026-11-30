@@ -7,8 +7,9 @@
  * Plain reverb: signed Q11 (range -16..16). RV-6/spring delay lines: Q12
  * (range -8..8). Spring's short dispersive allpass state remains float:
  * repeated quantization there otherwise degrades its quiet tail.
- * Each line uses first-order error feedback around nearest rounding; a small
- * float residual avoids the systematic tail loss of truncating every store.
+ * Linear lines (SHIMMER's pitch line) use first-order error feedback around
+ * nearest rounding; a small float residual avoids the systematic tail loss of
+ * truncating every store. Half-float tail lines (below) round without it.
  * Filter arithmetic, sample rate, lengths and parameters remain float/full-rate. */
 typedef struct {
     int16_t samples[FROST_REVERB_SAMPLES];
@@ -52,8 +53,8 @@ int16_t frost_reverb16_quantize_fast(float value,float scale,float *error)
  * tail only a few bits: grainy, then cut to zero near -66..-72 dBFS (tester
  * report: comb-filter / noise-gate sound as reverbs fade). Each sample is the
  * IEEE half-float of value*2^11: 11 significant bits from +-32 down to about
- * 3e-8 (-150 dBFS), then half subnormals. Round to nearest even, with the
- * line's error feedback as before. Code 0 is +0.0f, so zero-filled memory
+ * 3e-8 (-150 dBFS), then half subnormals. Round to nearest even (no error
+ * feedback since the 9-slot work). Code 0 is +0.0f, so zero-filled memory
  * still reads as silence. The Cortex-M4 DSP uses VCVTB (FPSCR.FZ does not
  * apply to half precision); hosts use the bit-exact C model below. */
 #define FROST_RV16F_SCALE 2048.0f
@@ -89,9 +90,12 @@ static inline __attribute__((always_inline)) float frost_rv16f_get(int16_t code)
 {return frost_rv16f_half_to_float((uint16_t)code)*FROST_RV16F_INVERSE;}
 static inline __attribute__((always_inline)) int16_t frost_rv16f_put(float value,float *error)
 {
-    float q=value+*error;uint32_t h=frost_rv16f_float_to_half(q*FROST_RV16F_SCALE);
-    *error=q-frost_rv16f_half_to_float(h)*FROST_RV16F_INVERSE;
-    return (int16_t)h;
+    /* 9-slot work (2026-11-30): plain round-to-nearest-even, no error feedback.
+     * The feedback was needed for linear Q11/Q12; half floats keep 11 bits
+     * relative to the signal, so the host error against the float network
+     * stays -94..-111 dBFS (was -100..-112) with unchanged tail energy, and
+     * every line write costs about 8 fewer instructions. error is unused. */
+    (void)error;return (int16_t)frost_rv16f_float_to_half(value*FROST_RV16F_SCALE);
 }
 void frost_reverb16_reset(FrostReverb16 *s);
 float frost_reverb16_sample(FrostReverb16 *s,float input,const float *p);

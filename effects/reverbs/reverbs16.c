@@ -372,13 +372,13 @@ FROST_HOT FROST_LARGE_ONLY FROST_NOFMA FROST_NOINLINE void frost_16_spring_block
         m->z[8]=-1.0f;
     }
     if(p[2]!=m->z[8]){m->z[8]=p[2];m->z[9]=frost_onepole(2000.0f*frost_exp2(2.32f*p[2]*0.01f));}
-    drive=0.4f+6.0f*d*d;den=0.4f+0.6f*d;lvl=1.4f*p[1]*0.01f;tone=m->z[9];
+    drive=0.4f+6.0f*d*d;den=1.0f/(0.4f+0.6f*d);lvl=1.4f*p[1]*0.01f;tone=m->z[9];   /* den: reciprocal, 9-slot work */
     z0=m->z[0];z1=m->z[1];z2=m->z[2];z3=m->z[3];z4=m->z[4];z5=m->z[5];z6=m->z[6];z7=m->z[7];z10=m->z[10];
     pa=m->position[0];pb=m->position[1];va=m->valid[0];vb=m->valid[1];
     for(k=0;k<count;++k){
         float xk=x[k],in,ra,rb,ca,cb,wet;
         in=xk+0.8f*frost_hp(&z0,xk,frost_onepole(1000.0f));
-        in=0.5f*frost_soft_clip(in*drive)/den;
+        in=0.5f*frost_soft_clip(in*drive)*den;
         in=frost_hp(&z7,in,frost_onepole(180.0f));in=frost_hp(&z10,in,frost_onepole(180.0f));
         ra=va<SPRING_A?0.0f:frost_rv16f_get(la[pa]);
         rb=vb<SPRING_B?0.0f:frost_rv16f_get(lb[pb]);
@@ -415,7 +415,7 @@ float frost_16_spring_sample_reference(FrostReverbModel16 *s,float x,const float
     if(p[2]!=m->z[8]){m->z[8]=p[2];m->z[9]=frost_onepole(2000.0f*frost_exp2(2.32f*p[2]*0.01f));}
     drive=0.4f+6.0f*d*d;
     in=x+0.8f*frost_hp(&m->z[0],x,frost_onepole(1000.0f));
-    in=0.5f*frost_soft_clip(in*drive)/(0.4f+0.6f*d);
+    in=0.5f*frost_soft_clip(in*drive)*(1.0f/(0.4f+0.6f*d));
     {in=frost_hp(&m->z[7],in,frost_onepole(180.0f));in=frost_hp(&m->z[10],in,frost_onepole(180.0f));}
     ra=r16_line_read(w,0,0,SPRING_A,SPRING_A);rb=r16_line_read(w,1,SPRING_A,SPRING_B,SPRING_B);
     ca=frost_hp(&m->z[3],frost_lp(&m->z[1],r16_spring_chain(w,0,ra,0.62f),a),frost_onepole(100.0f));

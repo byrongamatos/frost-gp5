@@ -61,7 +61,10 @@ FROST_HOT FROST_NOINLINE FROST_OVL(ge7) float frost_ge7_sample(FrostGE7 *s,float
      * come from the overlay's own literal pool (RAM) rather than the flash
      * table, without loop overhead; expressions and order are unchanged. */
     FROST_UNROLL(8)
-    for(i=0;i<=FROST_GE7_BANDS;++i)if(p[i]!=s->db[i]){s->db[i]=p[i];s->k[i]=frost_db_to_gain(p[i]);}
+    /* 9-slot work: compare raw bits (integer compares, no FPU status transfer).
+     * Knob values are never NaN; +0/-0 both give gain 1, so k is unchanged. */
+    for(i=0;i<=FROST_GE7_BANDS;++i){union {float f;uint32_t u;} a,b;a.f=p[i];b.f=s->db[i];
+        if(a.u!=b.u){s->db[i]=p[i];s->k[i]=frost_db_to_gain(p[i]);}}
     FROST_UNROLL(7)
     for(i=0;i<FROST_GE7_BANDS;++i){
         float k1=ge7_k[i][0],k2=ge7_k[i][1],v,u,a,K=s->k[i];
@@ -84,11 +87,13 @@ FROST_HOT FROST_NOINLINE FROST_OVL(ns2) float frost_ns2_sample(FrostNS2 *s,float
 {
     float sc=frost_absf(frost_hp(&s->hp,x,frost_onepole(100.0f))),thr,target,close;
     if(p[2]>0.5f)return 0.0f;
+    /* 9-slot work: threshold and release follow THRESH/DECAY only (cached). */
+    if(frost_knobs_changed(&s->kc,p,2u)){s->thr=frost_db_to_gain(-80.0f+0.6f*p[0]);s->close=0.6f*s->thr;s->rel=time_coef(5.0f*frost_exp2(p[1]*0.0864f));}
     s->env+=(sc-s->env)*(sc>s->env?0.5f:time_coef(15.0f));
-    thr=frost_db_to_gain(-80.0f+0.6f*p[0]);close=0.6f*thr;
+    thr=s->thr;close=s->close;
     if(s->open){if(s->env<close)s->open=0;}else if(s->env>thr)s->open=1;
     if(s->open)target=1.0f;else{float r=s->env/close;r*=r;target=r*r;if(target>1.0f)target=1.0f;}
-    s->gain+=(target-s->gain)*(target>s->gain?time_coef(0.5f):time_coef(5.0f*frost_exp2(p[1]*0.0864f)));
+    s->gain+=(target-s->gain)*(target>s->gain?time_coef(0.5f):s->rel);
     return x*s->gain;
 }
 #include "../../engine/overlay_far_off.h"

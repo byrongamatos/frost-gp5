@@ -32,20 +32,32 @@
 #define FROST_LOAD_BUDGET_CYCLES FROST_LOAD_BUDGET_DEFAULT
 #endif
 static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
+     /* 9, 10, 11, 13, 15, 16, 31, 32: 9-slot step 4 (2026-11-30): old value x
+      * after/before silent slot-load maxima on the same pedal: TS 33,112 ->
+      * 33,100, BD-2 40,655 -> 41,158, KLON 36,241 -> 37,535 (code unchanged:
+      * overlay placement), OCD 56,104 -> 51,280, RAT 43,153 -> 36,789, DIST+
+      * 39,656 -> 33,770, GE-7 38,134 -> 33,888, NS-2 34,574 -> 16,777. */
       3700,  8200,  6200, 23900, 10800, 23100,   /*  0.. 5 */
-     22600, 22500, 70200, 33300, 40600, 37900,   /*  6..11 */
-     27300, 56700, 40400, 43600, 41700, 32000,   /* 12..17 */
-     55000, 63500, 65600, 18300, 24000, 28800,   /* 18..23 */
+     22600, 22500, 66900, 33300, 41200, 39300,   /*  6..11 */
+     27300, 51900, 40400, 37200, 35600, 32000,   /* 12..17 */
+     55000, 55700, 68700, 18300, 24000, 28800,   /* 18..23 */
      /* 28 OCTAVE, 34 DROP: beta.15 splicing shifters (effects/common/pitch_shift.h).
       * NOT yet measured on the pedal: the old pedal maxima (110,700 / 33,500)
       * scaled by the new/old Cortex-M4 emulator block maxima
       * (tools/pitch_arm_bench.py: 54,924/41,495 and 25,497/14,350, plus
       * ~1,300 slot overhead each), rounded up. Re-measure while playing. */
      29900, 41900, 33500, 12200,145500, 12200,   /* 24..29 */
-     22200, 38600, 35800, 88700, 57400, 32400,   /* 30..35 */
+     22200, 34400, 17400, 78000, 57400, 32400,   /* 30..35 */
      28300, 12800, 12100, 21700, 15200, 29600,   /* 36..41 */
-     52700, 42200, 45800, 53800, 55900, 53100,   /* 42..47 */
-     54500, 81700, 81700, 81700,   /* 48..51 */
+     /* 45..51 amp heads and 33 NAM FCM: 9-slot AMP kernels (2026-11-30, branch
+      * nine-slot-amp), pedal slot-load meter, alone in slot 1, defaults, ON,
+      * before -> after on the same pedal: UK-800 81,680 -> 56,325, CALI/BROWN
+      * 81,802 -> 56,441 (56,441 at GAIN 100; signal-independent, costed at the
+      * maximum), US-DLX 51,545 -> 37,548, JAZZ 51,581 -> 35,575, NAM 84,735 ->
+      * 74,492. US-DLX, JAZZ and NAM: the old table value scaled by after/before,
+      * rounded up; US-DBL 35,575 and CHIME 35,569 (after only): +6%. */
+     52700, 42200, 45800, 39200, 37800, 37800,   /* 42..47 */
+     37600, 56500, 56500, 56500,   /* 48..51 */
      /* 52..58 ROTARY RING CRUSH H-TREM MUFF BOOST SWELL */
      32900, 13100,  9700, 18700, 36100,  8800, 16200,
      /* 59 CALI EQ: slot-load meter max 29,608 on the pedal (2026-11-25,
@@ -75,8 +87,14 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
      25300
 };
 typedef char FrostLoadCostTable[(sizeof frost_load_cost/sizeof frost_load_cost[0]==FROST_EFFECTS)?1:-1];
-/* SPACE (RV-6) by MODE 0..4, measured while playing (2026-11-24). */
-static const uint32_t frost_load_rv6_mode[5] FROST_XDATA={61400,63500,81600,97000,106200};
+/* SPACE (RV-6) by MODE 0..4, measured while playing (2026-11-24): 61,400 63,500
+ * 81,600 97,000 106,200. 9-slot reverb work (2026-11-30): scaled by the silent
+ * after/before slot-load maxima on the same pedal (ROOM 54,181 -> 47,238, HALL
+ * 52,145 -> 45,694, PLATE 62,885 -> 53,898, MOD 81,909 -> 75,832, SHIMMER
+ * 84,177 -> 72,763), rounded up; SPACE's default (index 19) is HALL. REVERB
+ * (8) 64,375 -> 61,265 and SPRING (20) 56,072 -> 58,711 (slower: code
+ * placement, not more work) scaled the same way. Re-measure while playing. */
+static const uint32_t frost_load_rv6_mode[5] FROST_XDATA={53600,55700,70000,89900,91800};
 #define FROST_LOAD_MODE_UNKNOWN 255u
 /* modes[i]: SPACE MODE of slot i (FROST_LOAD_MODE_UNKNOWN = the default cost); may be NULL. */
 uint32_t frost_load_estimate_modes(const unsigned *types,const unsigned *modes);

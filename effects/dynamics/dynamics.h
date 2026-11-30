@@ -5,8 +5,9 @@
 #define FROST_GE7_BANDS 7u
 typedef struct { float env,lp; } FrostDynaComp;
 typedef struct { float env,tone,gain,shelf;unsigned n; } FrostCompPlus;
+#include "../common/frost_dsp.h"
 typedef struct { float s[FROST_GE7_BANDS][2],k[FROST_GE7_BANDS+1],db[FROST_GE7_BANDS+1]; } FrostGE7;
-typedef struct { float hp,env,gain;unsigned open; } FrostNS2;
+typedef struct { float hp,env,gain;unsigned open; FrostKnobCache kc; float thr,close,rel; } FrostNS2;   /* kc..rel: 9-slot knob cache */
 void frost_dynacomp_reset(FrostDynaComp *s);
 void frost_compplus_reset(FrostCompPlus *s);
 void frost_ge7_reset(FrostGE7 *s);
