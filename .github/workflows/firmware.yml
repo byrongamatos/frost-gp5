@@ -9,7 +9,7 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     env:
-      FROST_WORK: ${{ github.workspace }}/../frost-work
+      FROST_WORK: /home/runner/frost-work
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,7 +27,7 @@ jobs:
       - name: Compiler archive cache
         uses: actions/cache@v4
         with:
-          path: ${{ github.workspace }}/../frost-work/compiler-archives
+          path: /home/runner/frost-work/compiler-archives
           key: frost-compilers-${{ hashFiles('tools/fetch_pinned_toolchains.py', 'tools/setup_toolchains.sh') }}
       - name: Pinned platform
         run: |
@@ -64,7 +64,7 @@ jobs:
         if: always()
         with:
           name: frost-firmware
-          path: ${{ github.workspace }}/../frost-work/out
+          path: /home/runner/frost-work/out
       - name: Host tests
         env:
           CC: clang
