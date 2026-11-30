@@ -6,13 +6,24 @@
  * exchange handler follows its audio_link.c, with two Frost changes:
  *  - it re-arms with the buffer it is about to fill and writes the TAG word
  *    last, so a late fill is refused by the DSP instead of shifting the frame;
- *  - the work (up to two 512-tap streams) runs here, at the lowest interrupt
- *    priority, so the 1 ms tick and the DSP UART link can interrupt it.
+ *  - the work (up to two 512-tap streams, ~75k of the ~418k cycles of a block)
+ *    runs here. irl_start() orders the interrupts (0 = highest): tick and USB
+ *    0, DSP UART link 1 (short: it drains a FIFO that overruns at 460800 baud
+ *    if it waits behind this work), this handler FROST_IRL_PRIORITY (2), and
+ *    Bluetooth 3. Issue #11: with this handler at 3 below Bluetooth (2), a BLE
+ *    event could hold it for most of a block (worst 341k cycles measured); the
+ *    next exchange then came before the re-arm, the slave captured mid-frame
+ *    and stayed shifted until the DSP's resync (~140 ms of silent cab, 5-7
+ *    times a second). Bluetooth now waits at most this work (~0.26 ms); its
+ *    driver already compensates (gp5_link_t_in/out, media_io.c).
  * A host build (FROST_IRL_HOST) replaces the registers with a simulated slave. */
 #include <stdint.h>
 #include "firmware/protocol/ir_link_wire.h"
 #include "ir_conv.h"
 #define IRL_BUFW (((FROST_IRL_BYTES+31u)/32u)*8u+8u)   /* whole cache lines + search slack */
+#ifndef FROST_IRL_PRIORITY
+#define FROST_IRL_PRIORITY 2u   /* 0 = highest .. 3 = lowest; see the order in irl_start() */
+#endif
 typedef struct {
     IrcStream s[FROST_IRL_STREAMS];
     uint32_t load[FROST_IRL_STREAMS][FROST_IRL_TAPS/2u];   /* sideband assembly */
@@ -238,7 +249,12 @@ static void irl_start(void)
     irl_spis_init();
     irl.started=1;
 #ifndef FROST_IRL_HOST
-    gp5_irq_priority(IRL_IRQ,3);
+    /* After the platform's own set-up (gp5_bt_start, dsp_link_init run before fw_init). */
+    gp5_irq_priority(GP5_IRQ_UART0,1u);
+#ifdef FROST_USB_AUDIO
+    gp5_irq_priority(18,3u);gp5_irq_priority(19,3u);   /* Bluetooth (bt/ble.c sets 2) */
+#endif
+    gp5_irq_priority(IRL_IRQ,FROST_IRL_PRIORITY);
 #endif
     irl_spis_start(irl_tx[0],irl_rx[0],FROST_IRL_BYTES);
 #ifndef FROST_IRL_HOST
