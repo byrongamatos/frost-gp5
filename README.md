@@ -23,7 +23,7 @@ manage models and cabinets, and organize songs for performance.
 <td align="center"><img src="assets/docs/pedal-setlist-home.png" alt="Setlist view" width="260"><br><sub>Setlist: songs and parts on stage</sub></td>
 </tr></table>
 
-Frost 0.1.1 is a preview release for the Valeton GP-5. The installed version is shown
+Frost 0.1.2 is a preview release for the Valeton GP-5. The installed version is shown
 in GLOBAL SETTINGS → SYSTEM → VERSION; release notes come with each release.
 
 ## Features

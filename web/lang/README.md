@@ -15,7 +15,7 @@ using one file per language in this folder:
    or `de.js`, and translate the values (the right-hand side). Keep the keys: they
    are the English the page writes.
 2. Add one line to `LANGUAGES` in `index.js`, with the language's own name:
-   `{ code: 'es', name: 'Español', load: () => import('./es.js?v=1.10.0') }`.
+   `{ code: 'es', name: 'Español', load: () => import('./es.js?v=1.11.0') }`.
 3. Run `node tests/js/i18n.mjs`: it checks every language file.
 
 A table has two parts. `text` maps exact English to its translation. `patterns`

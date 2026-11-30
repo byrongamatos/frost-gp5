@@ -1,21 +1,21 @@
 // Frost web: connection, navigation, live editor, AMP models, cabinets, presets, firmware.
 // Device protocols live in pedal.js / store.js / live.js / firmware.js; this file is the page glue.
-import { MidiPedal, PedalFiles, checkRecord, recordLabel } from './pedal.js?v=1.10.0';
-import { Store, PRESETS, parsePresetFile, recordCrc, assetName } from './store.js?v=1.10.0';
-import { convertIr, readWav, irWav } from './ir.js?v=1.10.0';
-import { LiveView, loadCatalog } from './live.js?v=1.10.0';
-import { initFirmware, isBusy } from './firmware.js?v=1.10.0';
-import { SetlistView } from './setlist_view.js?v=1.10.0';
-import { simulatedPedal } from './sim.js?v=1.10.0';
-import { libraryRoute, fileKind, matchingSlots, useLibraryFile } from './model_library.js?v=1.10.0';
-import { startI18n, keepName } from './i18n.js?v=1.10.0';
-import { startSkins } from './skin.js?v=1.10.0';
-import { ControllerView } from './controller_view.js?v=1.10.0';
-import { LooperView } from './looper_view.js?v=1.10.0';
-import { detectFrost } from './onboarding.js?v=1.10.0';
-import { startDiagnostics, openDiagnostic } from './diagnostic.js?v=1.10.0';
+import { MidiPedal, PedalFiles, checkRecord, recordLabel } from './pedal.js?v=1.11.0';
+import { Store, PRESETS, parsePresetFile, recordCrc, assetName } from './store.js?v=1.11.0';
+import { convertIr, readWav, irWav } from './ir.js?v=1.11.0';
+import { LiveView, loadCatalog } from './live.js?v=1.11.0';
+import { initFirmware, isBusy } from './firmware.js?v=1.11.0';
+import { SetlistView } from './setlist_view.js?v=1.11.0';
+import { simulatedPedal } from './sim.js?v=1.11.0';
+import { libraryRoute, fileKind, matchingSlots, useLibraryFile } from './model_library.js?v=1.11.0';
+import { startI18n, keepName } from './i18n.js?v=1.11.0';
+import { startSkins } from './skin.js?v=1.11.0';
+import { ControllerView } from './controller_view.js?v=1.11.0';
+import { LooperView } from './looper_view.js?v=1.11.0';
+import { detectFrost } from './onboarding.js?v=1.11.0';
+import { startDiagnostics, openDiagnostic } from './diagnostic.js?v=1.11.0';
 
-export const VERSION = '1.10.0';
+export const VERSION = '1.11.0';
 const $ = id => document.getElementById(id);
 const pad2 = i => String(i).padStart(2, '0');
 const state = {
@@ -436,7 +436,7 @@ $('amp-name').oninput = () => { $('amp-name').value = $('amp-name').value.replac
 $('amp-convert').onclick = () => {
   if (!state.nam || state.worker) return;
   const name = ($('amp-name').value || 'AMP').slice(0, 15), workers = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
-  const w = new Worker(new URL('./convert_worker.js?v=1.10.0', import.meta.url), { type: 'module' }); state.worker = w;
+  const w = new Worker(new URL('./convert_worker.js?v=1.11.0', import.meta.url), { type: 'module' }); state.worker = w;
   const t0 = performance.now(), prog = (s, v) => { $('amp-progress').hidden = false; $('amp-bar').style.width = `${Math.round(100 * v)}%`; $('amp-stage').textContent = `${s} · ${Math.round((performance.now() - t0) / 1000)} s`; };
   const stop = () => { state.worker = null; w.terminate(); updateButtons(); };
   prog('Starting', 0);
