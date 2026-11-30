@@ -80,4 +80,41 @@ static void ble_s1(const uint8_t k[16],const uint8_t r1[16],const uint8_t r2[16]
     for(i=0;i<8u;i++){p[i]=r2[i];p[8u+i]=r1[i];}
     ble_e(k,p,out);
 }
+
+/* AES-CCM of an LE data PDU (Core Vol 6 Part E): sk is the session key in Bluetooth order (least significant
+ * octet first), counter the 39-bit packet counter, dir 1 for central to peripheral, iv the 8 octets IVm then IVs,
+ * hdr the PDU's first header octet (NESN, SN and MD are masked here). Encrypts d[0..n) in place and writes the
+ * 4-octet MIC to mic; or, with decrypt, decrypts in place and returns 1 when mic matched. n is at most 27. */
+static int ble_ccm(const uint8_t sk[16],uint32_t counter,unsigned dir,const uint8_t iv[8],uint8_t hdr,
+                   uint8_t *d,unsigned n,uint8_t mic[4],int decrypt)
+{
+    uint8_t k[16],a[16],x[16],s[16],nonce[13];unsigned i,j,blk;
+    for(i=0;i<16u;i++)k[i]=sk[15u-i];
+    nonce[0]=(uint8_t)counter;nonce[1]=(uint8_t)(counter>>8);nonce[2]=(uint8_t)(counter>>16);nonce[3]=(uint8_t)(counter>>24);
+    nonce[4]=(uint8_t)(dir?0x80u:0u);
+    for(i=0;i<8u;i++)nonce[5u+i]=iv[i];
+    /* CBC-MAC over B0, the header (the associated data) and the plaintext */
+    x[0]=0x49;for(i=0;i<13u;i++)x[1u+i]=nonce[i];x[14]=0;x[15]=(uint8_t)n;
+    ble_aes128(k,x,x);
+    for(i=0;i<16u;i++)a[i]=0;a[0]=0;a[1]=1;a[2]=(uint8_t)(hdr&0xE3u);
+    for(i=0;i<16u;i++)x[i]^=a[i];
+    ble_aes128(k,x,x);
+    a[0]=0x01;for(i=0;i<13u;i++)a[1u+i]=nonce[i];
+    if(decrypt)for(blk=0,j=0;j<n;blk++){           /* decrypt first, then authenticate the plaintext */
+        a[14]=0;a[15]=(uint8_t)(blk+1u);ble_aes128(k,a,s);
+        for(i=0;i<16u && j<n;i++,j++)d[j]^=s[i];
+    }
+    for(j=0;j<n;){
+        for(i=0;i<16u && j<n;i++,j++)x[i]^=d[j];
+        ble_aes128(k,x,x);
+    }
+    if(!decrypt)for(blk=0,j=0;j<n;blk++){
+        a[14]=0;a[15]=(uint8_t)(blk+1u);ble_aes128(k,a,s);
+        for(i=0;i<16u && j<n;i++,j++)d[j]^=s[i];
+    }
+    a[14]=0;a[15]=0;ble_aes128(k,a,s);
+    if(decrypt){for(i=0;i<4u;i++)if(mic[i]!=(uint8_t)(x[i]^s[i]))return 0;return 1;}
+    for(i=0;i<4u;i++)mic[i]=(uint8_t)(x[i]^s[i]);
+    return 1;
+}
 #endif

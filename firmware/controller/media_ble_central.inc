@@ -8,6 +8,7 @@
  * the timing was measured on a GP-5 with an original Chocolate (30/11). docs/Midi%20Command.md. */
 #ifdef FROST_BLE_CENTRAL_DECLARATIONS
 
+#include "ble_aes.h"
 enum { FROST_BLE_OFF, FROST_BLE_PERIPHERAL, FROST_BLE_CONTROLLER };
 enum { SMP_IDLE, SMP_WAIT_RSP, SMP_WAIT_CONFIRM, SMP_WAIT_RANDOM, SMP_WAIT_ENC, SMP_WAIT_KEYS, SMP_DONE, SMP_FAILED };
 enum { ENC_OFF, ENC_WAIT_RSP, ENC_WAIT_START, ENC_WAIT_START_RSP, ENC_ON };
@@ -45,6 +46,7 @@ static struct {
     uint8_t smp, enc, smp_reason, sec_req, with_bond, mic_err;
     uint8_t preq[7], pres[7], mrand[16], sconfirm[16], key[16], skd[16], iv[8];
     uint8_t bond, bond_peer[6], bond_ltk[16], bond_rand[8]; uint16_t bond_ediv;
+    uint8_t sk[16], sw_tx, sw_rx, tx_dir, rx_dir; uint32_t tx_ctr, rx_ctr;   /* the link's cipher, done here (AES-CCM) */
     uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16]; uint16_t dbg_stat[8];
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
@@ -59,10 +61,10 @@ static void cen_att(const uint8_t *p, unsigned len);
 static void cen_recover(void);
 static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len);
 static int cen_ll(const uint8_t *p, unsigned len);
+static int cen_rx_decrypt(uint8_t *b, unsigned *len, uint16_t ph);
 
 #else
 
-#include "ble_aes.h"
 #define CS_SCAN CS_ADV
 #define TXD_REQ 0u                       /* TX descriptor 0: SCAN_REQ or CONNECT_REQ */
 #define C_PEER 0x26u                     /* initiating: the advertiser to answer (3 words), then its address type */
@@ -262,7 +264,7 @@ static void cen_link_start(void)
     cccd[0] = cccd[1] = 0; ble.midi_notify = 0;
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.req_sent++;
     cen.midi_handle = cen.cccd_handle = 0;
-    cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0;
+    cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0; cen.sw_tx = cen.sw_rx = 0;
     if ((cen.dbg_cfg[6] & 0x8000u) && cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = (uint16_t)(cen.dbg_cfg[5] & ~0x700u);   /* DEBUG: LINK base */
     if (cen.dbg_cfg[6] & 1u) EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[6] & 0x300u));   /* DEBUG */
     for (k = 0; k < 8u; k++) cen.dbg_stat[k] = 0;
@@ -449,6 +451,15 @@ static int cen_smp(const uint8_t *p, unsigned len)
     }
 }
 
+/* an encrypted PDU from the controller: decrypted in place, its MIC removed; 0 if it failed (the link ends) */
+static int cen_rx_decrypt(uint8_t *b, unsigned *len, uint16_t ph)
+{
+    if (*len < 5u) { cen.mic_err++; return 0; }
+    if (!ble_ccm(cen.sk, cen.rx_ctr, cen.rx_dir, cen.iv, (uint8_t)ph, b, *len - 4u, b + *len - 4u, 1)) { cen.mic_err++; return 0; }
+    cen.rx_ctr++; *len -= 4u;
+    return 1;
+}
+
 /* L2CAP signalling and SMP from the controller, as the central */
 static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
 {
@@ -475,20 +486,17 @@ static int cen_ll(const uint8_t *p, unsigned len)
         cen.enc = ENC_WAIT_START; return 1;
     case 0x05:                                                  /* LL_START_ENC_REQ: encrypt from here on */
         if (cen.enc != ENC_WAIT_START) return 1;
-        if (cen.dbg_cfg[3] & 2u) { uint8_t t[16]; for (i = 0; i < 8u; i++) { t[i] = cen.skd[8u + i]; t[8u + i] = cen.skd[i]; } ble_e(cen.key, t, sk); }
-        else ble_e(cen.key, cen.skd, sk);
-        if (cen.dbg_cfg[3] & 4u) for (i = 0; i < 4u; i++) { uint8_t t = cen.iv[i]; cen.iv[i] = cen.iv[4u + i]; cen.iv[4u + i] = t; }
-        {   /* DEBUG: variants. cfg 0 LINK mask, 1 CNTL mask, 2 SK order (0 msb first), 3 IV order (0 lsb first),
-             * 4 SK offset, 5 IV offset, 6 CCM offset */
-            unsigned sko = cen.dbg_cfg[4] ? cen.dbg_cfg[4] : C_SK, ivo = C_IV, cco = C_CCMCNT;
-            for (i = 0; i < 6u; i++) EM16(CS_CONN + cco + 2u * i) = 0;
-            if (cen.dbg_cfg[7] & 2u) EM16(CS_CONN + cco + 4u) = 0x80u;   /* DEBUG: TX direction bit */
-            if (cen.dbg_cfg[7] & 4u) EM16(CS_CONN + cco + 10u) = 0x80u;  /* DEBUG: RX direction bit */
-            for (i = 0; i < 4u; i++) EM16(CS_CONN + ivo + 2u * i) = (cen.dbg_cfg[3] & 1u) ? (uint16_t)(cen.iv[7u - 2u * i] | cen.iv[6u - 2u * i] << 8) : (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
-            for (i = 0; i < 8u; i++) EM16(CS_CONN + sko + 2u * i) = cen.dbg_cfg[2] == 1u ? (uint16_t)(sk[2u * i] | sk[2u * i + 1u] << 8) : cen.dbg_cfg[2] == 2u ? (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]) : (uint16_t)(sk[14u - 2u * i] << 8 | sk[15u - 2u * i]);
-            EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | ((cen.dbg_cfg[7] & 1u) ? 0u : 0x300u) | cen.dbg_cfg[0]);
-            EM16(CS_CONN + C_CNTL) = (uint16_t)(EM16(CS_CONN + C_CNTL) | cen.dbg_cfg[1]);
-            if (cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = cen.dbg_cfg[5];   /* DEBUG: the whole LINK word */
+        ble_e(cen.key, cen.skd, sk);
+        if (!(cen.dbg_cfg[7] & 0x10u)) {                        /* the cipher in software: the core's assumes the peripheral role */
+            for (i = 0; i < 16u; i++) cen.sk[i] = sk[i];
+            cen.tx_ctr = cen.rx_ctr = 0;
+            cen.tx_dir = (cen.dbg_cfg[7] & 0x40u) ? 0u : 1u; cen.rx_dir = (cen.dbg_cfg[7] & 0x80u) ? 1u : 0u;
+            cen.sw_tx = cen.sw_rx = 1;
+        } else {
+            for (i = 0; i < 6u; i++) EM16(CS_CONN + C_CCMCNT + 2u * i) = 0;
+            for (i = 0; i < 4u; i++) EM16(CS_CONN + C_IV + 2u * i) = (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
+            for (i = 0; i < 8u; i++) EM16(CS_CONN + C_SK + 2u * i) = (uint16_t)(sk[14u - 2u * i] << 8 | sk[15u - 2u * i]);
+            EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | 0x300u);
         }
         r[0] = 0x06; send(3, r, 1);                              /* LL_START_ENC_RSP, encrypted */
         cen.enc = ENC_WAIT_START_RSP; if (cen.dbg_enc_max < 3u) cen.dbg_enc_max = 3; return 1;

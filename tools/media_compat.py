@@ -80,6 +80,12 @@ def apply(stage,source):
                 '    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */\n    if (cen.role && cid != 4 && cen_l2cap(cid, p + 4, plen)) return;')
             s=replace(s,'    if (lst_n && lst[lst_n - 1u] < TXD_EMPTY && empty_busy != 3u) {',
                 '    if (lst_n && lst[lst_n - 1u] < TXD_EMPTY && empty_busy != 3u && !(cen.role && (cen.dbg_cfg[7] & 8u) && (EM16(CS_CONN + C_LINK) & 0x200u))) {')
+            # Encryption done in software as the central: four more octets (the MIC) per PDU.
+            s=replace(s,'static struct { uint8_t len, llid, data[27]; } txq[TXQ];','static struct { uint8_t len, llid, data[31]; } txq[TXQ];')
+            s=replace(s,'    for (unsigned k = 0; k < len; k++) txq[i].data[k] = d[k];\n    txq_n++;',
+                '    for (unsigned k = 0; k < len; k++) txq[i].data[k] = d[k];\n    if (cen.role && cen.sw_tx && len) { (void)ble_ccm(cen.sk, cen.tx_ctr++, cen.tx_dir, cen.iv, llid, txq[i].data, len, txq[i].data + len, 0); txq[i].len = (uint8_t)(len + 4u); }\n    txq_n++;')
+            s=replace(s,'        } else if (len) {\n            if ((ph & 3u) == 3u) ll_ctrl(buf, len);',
+                '        } else if (len) {\n            if (cen.role && cen.sw_rx) { unsigned n = len; if (!cen_rx_decrypt(buf, &n, ph)) continue; len = (uint16_t)n; }\n            if ((ph & 3u) == 3u) ll_ctrl(buf, len);')
             s=replace(s,'    if (st & (1u << 5)) ble.errors++;',
                 '    if (st & (1u << 5)) { uint32_t e = R32(BLE + 0x60); ble.errors++; cen.errors |= (uint16_t)e; if (e & 0xF0u) cen.fault = 1; }')
             s=replace(s,'        return;                                                 /* commands, confirmations: nothing to answer */',
