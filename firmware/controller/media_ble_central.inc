@@ -9,6 +9,8 @@
 #ifdef FROST_BLE_CENTRAL_DECLARATIONS
 
 enum { FROST_BLE_OFF, FROST_BLE_PERIPHERAL, FROST_BLE_CONTROLLER };
+enum { SMP_IDLE, SMP_WAIT_RSP, SMP_WAIT_CONFIRM, SMP_WAIT_RANDOM, SMP_WAIT_ENC, SMP_WAIT_KEYS, SMP_DONE, SMP_FAILED };
+enum { ENC_OFF, ENC_WAIT_RSP, ENC_WAIT_START, ENC_WAIT_START_RSP, ENC_ON };
 enum { CEN_ATT_IDLE, CEN_ATT_SERVICE, CEN_ATT_CHAR, CEN_ATT_DESC, CEN_ATT_ENABLE, CEN_ATT_READY, CEN_ATT_FAILED };
 #define CEN_SCAN_WIN 16u                 /* slots the receiver is open in a scanning or initiating event (10 ms) */
 #define CEN_SCAN_PERIOD 24u              /* slots from one such event to the next: 5 ms between them. With 2.5 ms the
@@ -18,7 +20,8 @@ enum { CEN_ATT_IDLE, CEN_ATT_SERVICE, CEN_ATT_CHAR, CEN_ATT_DESC, CEN_ATT_ENABLE
 #define CEN_WINSIZE 8u                   /* transmit window, 1.25 ms units: the longest allowed */
 #define CEN_TIMEOUT 200u                 /* supervision time-out, 10 ms units */
 #define CEN_AIM_US 1250u                 /* the first event, this far into the transmit window */
-#define CEN_ATT_EVENTS 400u              /* events a controller has to answer the discovery in (6 s) */
+#define CEN_ATT_EVENTS 1300u             /* events a controller has to pair and answer the discovery in (20 s) */
+#define CEN_SEC_WAIT 60u                 /* events to wait for a security request before the discovery (0.9 s) */
 #define CEN_MAP_WINDOW (37u * 16u)       /* events between looks at the channels: each used about 16 times */
 #define CEN_MAP_MIN 20u                  /* channels always kept */
 
@@ -38,6 +41,10 @@ static struct {
     uint8_t map[5], map_valid;           /* the channel map learned: the next connection starts with it */
     uint8_t new_map[5], map_pending; uint16_t map_instant;
     uint32_t adv_seen, target_seen, req_sent, links, notifications;
+    /* security (LE legacy pairing, Just Works; the controller's long-term key kept for its reconnections) */
+    uint8_t smp, enc, smp_reason, sec_req, with_bond, mic_err;
+    uint8_t preq[7], pres[7], mrand[16], sconfirm[16], key[16], skd[16], iv[8];
+    uint8_t bond, bond_peer[6], bond_ltk[16], bond_rand[8]; uint16_t bond_ediv;
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
     uint32_t rng;
@@ -50,9 +57,11 @@ static void cen_after_event(int ran);
 static void cen_att(const uint8_t *p, unsigned len);
 static void cen_recover(void);
 static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len);
+static int cen_ll(const uint8_t *p, unsigned len);
 
 #else
 
+#include "ble_aes.h"
 #define CS_SCAN CS_ADV
 #define TXD_REQ 0u                       /* TX descriptor 0: SCAN_REQ or CONNECT_REQ */
 #define C_PEER 0x26u                     /* initiating: the advertiser to answer (3 words), then its address type */
@@ -252,6 +261,7 @@ static void cen_link_start(void)
     cccd[0] = cccd[1] = 0; ble.midi_notify = 0;
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.req_sent++;
     cen.midi_handle = cen.cccd_handle = 0;
+    cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0;
     for (k = 0; k < 37u; k++) cen.ch_n[k] = cen.ch_ok[k] = 0;
     cen.ch_events = 0; cen.map_pending = 0;
     ble.state = BLE_CONNECTED; ble.connects++; ble.first_synced = 0; ble.interval = cn.interval;
@@ -338,17 +348,149 @@ static void cen_att(const uint8_t *p, unsigned len)
     cen_att_send();
 }
 
-/* L2CAP signalling and SMP from the controller, as the central: a connection parameter update request gets an
- * answer (declined), a security request gets "pairing not supported" */
+/* ---- security: the controller (a Chocolate) asks for it (SMP security request) and sends MIDI only on an
+ * encrypted link. LE legacy pairing, Just Works (no display, no keys; Core Vol 3 Part H 2.3), then encryption
+ * with the short-term key; the controller hands over a long-term key, which encrypts its later connections
+ * without pairing again. The core encrypts and decrypts (AES-CCM) once the session key and IV are in the
+ * connection's control structure (as RivieraWaves' lld_con_enc_key_load does) and LINK bits 8/9 are set. */
+#define C_SK 0x26u                       /* session key, 8 words, most significant first */
+#define C_IV 0x36u                       /* IV, 4 words, least significant first */
+#define C_CCMCNT 0x3Eu                   /* TX then RX packet counters, 3 words each */
+
+static void cen_smp_send(const uint8_t *d, unsigned n) { l2cap_send(6, d, (uint8_t)n); }
+
+static void cen_smp_fail(uint8_t reason)
+{
+    uint8_t r[2] = { 0x05, reason };
+    cen_smp_send(r, 2); cen.smp = SMP_FAILED; cen.smp_reason = reason;
+}
+
+static void cen_rand_bytes(uint8_t *d, unsigned n) { unsigned i; for (i = 0; i < n; i++) d[i] = (uint8_t)(cen_rand() >> 13); }
+
+/* LL_ENC_REQ with the key in cen.key: Rand and EDIV are 0 for a short-term key */
+static void cen_enc_start(const uint8_t *rand8, uint16_t ediv)
+{
+    uint8_t r[23];
+    unsigned i;
+    r[0] = 0x03;
+    for (i = 0; i < 8u; i++) r[1 + i] = rand8 ? rand8[i] : 0;
+    r[9] = (uint8_t)ediv; r[10] = (uint8_t)(ediv >> 8);
+    cen_rand_bytes(cen.skd, 8); cen_rand_bytes(cen.iv, 4);
+    for (i = 0; i < 8u; i++) r[11 + i] = cen.skd[i];
+    for (i = 0; i < 4u; i++) r[19 + i] = cen.iv[i];
+    send(3, r, 23);
+    cen.enc = ENC_WAIT_RSP;
+}
+
+static void cen_pair_start(void)
+{
+    static const uint8_t req[7] = { 0x01, 0x03, 0x00, 0x01, 0x10, 0x00, 0x01 };   /* no IO, no OOB, bonding;
+                                                                                * 16-octet keys; its LTK */
+    unsigned i;
+    for (i = 0; i < 7u; i++) cen.preq[i] = req[i];
+    cen_smp_send(req, 7); cen.smp = SMP_WAIT_RSP;
+}
+
+/* the controller asked for security: its long-term key if it gave us one, otherwise pairing */
+static void cen_security(void)
+{
+    unsigned k;
+    if (cen.smp != SMP_IDLE || cen.enc != ENC_OFF) return;
+    for (k = 0; k < 6u && cen.bond_peer[k] == cen.peer[k]; k++) { }
+    if (cen.bond && k == 6u) {
+        for (k = 0; k < 16u; k++) cen.key[k] = cen.bond_ltk[k];
+        cen.with_bond = 1; cen.smp = SMP_DONE; cen_enc_start(cen.bond_rand, cen.bond_ediv);
+    } else { cen.with_bond = 0; cen_pair_start(); }
+}
+
+static int cen_smp(const uint8_t *p, unsigned len)
+{
+    uint8_t r[17], c[16];
+    unsigned i;
+    switch (p[0]) {
+    case 0x0B: cen.sec_req = 1; cen_security(); return 1;       /* security request */
+    case 0x02:                                                  /* pairing response */
+        if (cen.smp != SMP_WAIT_RSP || len < 7u) return 1;
+        for (i = 0; i < 7u; i++) cen.pres[i] = p[i];
+        if (p[4] < 7u) { cen_smp_fail(0x06); return 1; }        /* encryption key size */
+        for (i = 0; i < 16u; i++) c[i] = 0;                     /* Just Works: TK 0 */
+        cen_rand_bytes(cen.mrand, 16);
+        r[0] = 0x03; ble_c1(c, cen.mrand, cen.preq, cen.pres, 1u, our_addr, cen.peer_type, cen.peer, r + 1);
+        cen_smp_send(r, 17); cen.smp = SMP_WAIT_CONFIRM; return 1;
+    case 0x03:                                                  /* its confirm value */
+        if (cen.smp != SMP_WAIT_CONFIRM || len < 17u) return 1;
+        for (i = 0; i < 16u; i++) cen.sconfirm[i] = p[1 + i];
+        r[0] = 0x04; for (i = 0; i < 16u; i++) r[1 + i] = cen.mrand[i];
+        cen_smp_send(r, 17); cen.smp = SMP_WAIT_RANDOM; return 1;
+    case 0x04:                                                  /* its random value: check it, the short-term key */
+        if (cen.smp != SMP_WAIT_RANDOM || len < 17u) return 1;
+        for (i = 0; i < 16u; i++) r[i] = 0;
+        ble_c1(r, p + 1, cen.preq, cen.pres, 1u, our_addr, cen.peer_type, cen.peer, c);
+        for (i = 0; i < 16u && c[i] == cen.sconfirm[i]; i++) { }
+        if (i < 16u) { cen_smp_fail(0x04); return 1; }          /* confirm value failed */
+        ble_s1(r, p + 1, cen.mrand, cen.key);
+        if (cen.pres[4] < 16u) for (i = cen.pres[4]; i < 16u; i++) cen.key[i] = 0;   /* a shorter key: its top octets 0 */
+        cen.smp = SMP_WAIT_ENC; cen_enc_start(0, 0); return 1;
+    case 0x05: cen.smp = SMP_FAILED; cen.smp_reason = (uint8_t)(0x80u | (len > 1u ? p[1] : 0u)); return 1;   /* it gave up */
+    case 0x06:                                                  /* encryption information: its long-term key */
+        if (len < 17u) return 1;
+        for (i = 0; i < 16u; i++) cen.bond_ltk[i] = p[1 + i];
+        return 1;
+    case 0x07:                                                  /* master identification: EDIV and Rand */
+        if (len < 11u) return 1;
+        cen.bond_ediv = u16(p + 1); for (i = 0; i < 8u; i++) cen.bond_rand[i] = p[3 + i];
+        for (i = 0; i < 6u; i++) cen.bond_peer[i] = cen.peer[i];
+        cen.bond = 1; cen.smp = SMP_DONE; return 1;
+    default: return 1;                                          /* identity keys and the rest: not kept */
+    }
+}
+
+/* L2CAP signalling and SMP from the controller, as the central */
 static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
 {
     uint8_t r[6];
     cen.dbg_last_ll[0] = (uint8_t)cid; cen.dbg_last_ll[1] = len ? p[0] : 0; cen.dbg_last_ll[2] = len > 1u ? p[1] : 0; cen.dbg_last_ll[3] = len > 4u ? p[4] : 0;
-    if (cen.dbg_sig < 3u) { cen.dbg_last_notify[2u * cen.dbg_sig] = (uint8_t)cid; cen.dbg_last_notify[2u * cen.dbg_sig + 1u] = len ? p[0] : 0; }
     cen.dbg_sig++;
-    if (cid == 5 && len >= 4u && p[0] == 0x12) { r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 1; r[5] = 0; l2cap_send(5, r, 6); return 1; }
-    if (cid == 6 && len && p[0] == 0x0B) return 1;              /* (debug: left unanswered) */
+    if (cid == 5 && len >= 4u && p[0] == 0x12) {               /* connection parameter update request: declined */
+        r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 1; r[5] = 0; l2cap_send(5, r, 6); return 1;
+    }
+    if (cid == 6 && len) return cen_smp(p, len);
     return 0;
+}
+
+/* LL control as the central: the encryption start (Core Vol 6 Part B 5.1.3) */
+static int cen_ll(const uint8_t *p, unsigned len)
+{
+    uint8_t r[1], sk[16];
+    unsigned i;
+    switch (p[0]) {
+    case 0x04:                                                  /* LL_ENC_RSP: SKDs, IVs; the session key */
+        if (cen.enc != ENC_WAIT_RSP || len < 13u) return 1;
+        for (i = 0; i < 8u; i++) cen.skd[8 + i] = p[1 + i];
+        for (i = 0; i < 4u; i++) cen.iv[4 + i] = p[9 + i];
+        cen.enc = ENC_WAIT_START; return 1;
+    case 0x05:                                                  /* LL_START_ENC_REQ: encrypt from here on */
+        if (cen.enc != ENC_WAIT_START) return 1;
+        ble_e(cen.key, cen.skd, sk);
+        for (i = 0; i < 6u; i++) EM16(CS_CONN + C_CCMCNT + 2u * i) = 0;
+        for (i = 0; i < 4u; i++) EM16(CS_CONN + C_IV + 2u * i) = (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
+        for (i = 0; i < 8u; i++) EM16(CS_CONN + C_SK + 2u * i) = (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]);
+        EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | 0x300u);
+        r[0] = 0x06; send(3, r, 1);                              /* LL_START_ENC_RSP, encrypted */
+        cen.enc = ENC_WAIT_START_RSP; return 1;
+    case 0x06:                                                  /* LL_START_ENC_RSP: the link is encrypted */
+        if (cen.enc != ENC_WAIT_START_RSP) return 1;
+        cen.enc = ENC_ON;
+        if (cen.smp == SMP_WAIT_ENC) cen.smp = SMP_WAIT_KEYS;
+        return 1;
+    case 0x0D: case 0x11:                                       /* rejected: a key it lost; pair again */
+        if (cen.enc == ENC_OFF) return 0;
+        cen.enc = ENC_OFF;
+        if (cen.with_bond) { cen.bond = 0; cen.smp = SMP_IDLE; cen_security(); }
+        else { cen.smp = SMP_FAILED; cen.smp_reason = 0x40u | (len > 1u ? p[len > 2u && p[0] == 0x11 ? 2 : 1] & 0x3Fu : 0u); }
+        return 1;
+    default: return 0;
+    }
 }
 
 /* channel selection #1: the data channel an event on unmapped channel u really used */
@@ -412,7 +554,8 @@ static void cen_after_event(int ran)
         for (i = 0; i < 5u; i++) cn.map[i] = cen.map[i] = cen.new_map[i];
         set_map(cn.map); cen.map_valid = 1; cen.map_pending = 0;
     }
-    if (cn.ever_rx && cen.att == CEN_ATT_IDLE) { cen.att = CEN_ATT_SERVICE; cen_att_send(); }
+    if (cn.ever_rx && cen.att == CEN_ATT_IDLE &&                 /* the discovery: once encrypted, or when it asked for none */
+        (cen.enc == ENC_ON || cen.smp == SMP_FAILED || (!cen.sec_req && cn.evt >= CEN_SEC_WAIT))) { cen.att = CEN_ATT_SERVICE; cen_att_send(); }
     if (cen.att != CEN_ATT_READY && (cen.att == CEN_ATT_FAILED || cn.evt > CEN_ATT_EVENTS)) { conn_end(0x22); return; }   /* no MIDI here */
     if (cen.att == CEN_ATT_READY && !cen.map_pending && cen.ch_events >= CEN_MAP_WINDOW) cen_map_review();
     off = cn.fine + (uint32_t)cn.interval * 625u;
@@ -451,7 +594,7 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
     for (i = 0, k = 24; i < 10u; i++) { p[k++] = (uint8_t)w[i]; p[k++] = (uint8_t)(w[i] >> 8); p[k++] = (uint8_t)(w[i] >> 16); p[k++] = (uint8_t)(w[i] >> 24); }
     w[0] = ble.rx_dup; w[1] = ble.att_rx; w[2] = ble.ll_rx; w[3] = cen.dbg_notify_other;
     for (i = 0; i < 4u; i++) { p[k++] = (uint8_t)w[i]; p[k++] = (uint8_t)(w[i] >> 8); p[k++] = (uint8_t)(w[i] >> 16); p[k++] = (uint8_t)(w[i] >> 24); }
-    for (i = 0; i < 6u; i++) p[k++] = cen.dbg_last_notify[i];
+    p[k++] = cen.smp; p[k++] = cen.enc; p[k++] = cen.smp_reason; p[k++] = cen.mic_err; p[k++] = (uint8_t)(cen.bond | cen.with_bond << 1 | cen.sec_req << 2); p[k++] = cen.pres[3];
     for (i = 0; i < 6u; i++) p[k++] = cen.dbg_last_att[i];
     for (i = 0; i < 4u; i++) p[k++] = cen.dbg_last_ll[i];
     p[k++] = (uint8_t)cen.midi_handle; p[k++] = (uint8_t)cen.cccd_handle; p[k++] = (uint8_t)cen.dbg_att_other; p[k++] = cen.dbg_sig;

@@ -41,7 +41,7 @@ static uint8_t our_addr[6]={1,2,3,4,5,0xC6},midi_bytes[32],sent[8][28],sent_len[
 static uint16_t sent_cid[8];
 static const uint8_t uuid_midi_svc[16]={0x00,0xC7,0xC4,0x4E,0xE3,0x6C,0x51,0xA7,0x33,0x4B,0xE8,0xED,0x5A,0x0E,0xB8,0x03};
 static const uint8_t uuid_midi_chr[16]={0xF3,0x6B,0x10,0x9D,0x66,0xF2,0xA9,0xA1,0x12,0x41,0x68,0x38,0xDB,0xE5,0x72,0x77};
-static struct {uint32_t state,events,late,synced,missed,connects,disconnects,first_synced,interval,midi_notify;uint8_t last_reason;} ble;
+static struct {uint32_t state,events,late,synced,missed,connects,disconnects,first_synced,interval,midi_notify,rx_dup,att_rx,ll_rx;uint8_t last_reason;} ble;
 static struct {uint32_t base;uint16_t fine,interval,latency,timeout,ppm,evt;uint32_t since_rx,since_sync,tw_us;
     uint8_t upd,map_upd,map[5],version_sent,got_rx,ever_rx,unmapped,hop;} cn;
 static uint32_t clock_halfslots(void){return now_slot*2u;}
@@ -86,6 +86,10 @@ API void request_sent(unsigned slot,unsigned fine_counter,unsigned offset)
 }
 API void link_event(int ran,int answered){now_slot=cn.base;cn.got_rx=(uint8_t)answered;if(answered)cn.ever_rx=1;cen_after_event(ran);}
 API void att_in(const uint8_t *p,unsigned len){cen_att(p,len);}
+API int l2cap_in(unsigned cid,const uint8_t *p,unsigned len){return cen_l2cap(cid,p,len);}
+API int ll_in(const uint8_t *p,unsigned len){return cen_ll(p,len);}
+API void em_bytes(unsigned off,uint8_t *out,unsigned n){memcpy(out,em+off,n);}
+API void security(uint8_t *out){out[0]=cen.smp;out[1]=cen.enc;out[2]=cen.smp_reason;out[3]=cen.bond;out[4]=cen.with_bond;memcpy(out+5,cen.key,16);}
 API void core_error(void){cen.fault=1;cen_recover();}
 API unsigned em16(unsigned off){return EM16(off);}
 API unsigned em8(unsigned off){return EM8(off);}

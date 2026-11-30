@@ -73,7 +73,9 @@ def apply(stage,source):
                 '    else if (was == BLE_ADVERTISING && ble.state == BLE_ADVERTISING && !ev.pending) adv_schedule(fin);\n    else if (was >= BLE_SCANNING && ble.state >= BLE_SCANNING && !ev.pending) cen_event_end(fin);')
             # A scheduling error (BLE + 0x60 bits 4..7) halts the core for good: the main loop restarts it.
             s=replace(s,'    plog(0x82, (uint32_t)p[0] << 16 | (len > 1 ? p[1] : 0) << 8 | len);   /* debug: LL control in: opcode, 2nd byte, length */',
-                '    for (unsigned j = 0; j < 4u; j++) cen.dbg_last_ll[j] = j < len ? p[j] : 0;')
+                '    for (unsigned j = 0; j < 4u; j++) cen.dbg_last_ll[j] = j < len ? p[j] : 0;\n    if (cen.role && cen_ll(p, len)) return;')
+            s=replace(s,'        if (stat & 0x1Eu) { ble.rx_err++; continue; }',
+                '        if (stat & 0x10u) cen.mic_err++;\n        if (stat & 0x1Eu) { ble.rx_err++; continue; }')
             s=replace(s,'    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */',
                 '    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */\n    if (cen.role && cid != 4 && cen_l2cap(cid, p + 4, plen)) return;')
             s=replace(s,'    if (st & (1u << 5)) ble.errors++;',
