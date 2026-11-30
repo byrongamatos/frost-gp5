@@ -45,7 +45,7 @@ static struct {
     uint8_t smp, enc, smp_reason, sec_req, with_bond, mic_err;
     uint8_t preq[7], pres[7], mrand[16], sconfirm[16], key[16], skd[16], iv[8];
     uint8_t bond, bond_peer[6], bond_ltk[16], bond_rand[8]; uint16_t bond_ediv;
-    uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16];
+    uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16]; uint16_t dbg_stat[8];
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
     uint32_t rng;
@@ -263,6 +263,8 @@ static void cen_link_start(void)
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.req_sent++;
     cen.midi_handle = cen.cccd_handle = 0;
     cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0;
+    if (cen.dbg_cfg[6] & 1u) EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[6] & 0x300u));   /* DEBUG */
+    for (k = 0; k < 8u; k++) cen.dbg_stat[k] = 0;
     for (k = 0; k < 37u; k++) cen.ch_n[k] = cen.ch_ok[k] = 0;
     cen.ch_events = 0; cen.map_pending = 0;
     ble.state = BLE_CONNECTED; ble.connects++; ble.first_synced = 0; ble.interval = cn.interval;
@@ -409,7 +411,7 @@ static int cen_smp(const uint8_t *p, unsigned len)
     uint8_t r[17], c[16];
     unsigned i;
     switch (p[0]) {
-    case 0x0B: cen.sec_req = 1; cen_security(); return 1;       /* security request */
+    case 0x0B: cen.sec_req = 1; if (!(cen.dbg_cfg[6] & 1u)) cen_security(); return 1;       /* security request */
     case 0x02:                                                  /* pairing response */
         if (cen.smp != SMP_WAIT_RSP || len < 7u) return 1;
         for (i = 0; i < 7u; i++) cen.pres[i] = p[i];
@@ -475,7 +477,7 @@ static int cen_ll(const uint8_t *p, unsigned len)
         ble_e(cen.key, cen.skd, sk);
         {   /* DEBUG: variants. cfg 0 LINK mask, 1 CNTL mask, 2 SK order (0 msb first), 3 IV order (0 lsb first),
              * 4 SK offset, 5 IV offset, 6 CCM offset */
-            unsigned sko = cen.dbg_cfg[4] ? cen.dbg_cfg[4] : C_SK, ivo = cen.dbg_cfg[5] ? cen.dbg_cfg[5] : C_IV, cco = cen.dbg_cfg[6] ? cen.dbg_cfg[6] : C_CCMCNT;
+            unsigned sko = cen.dbg_cfg[4] ? cen.dbg_cfg[4] : C_SK, ivo = cen.dbg_cfg[5] ? cen.dbg_cfg[5] : C_IV, cco = C_CCMCNT;
             for (i = 0; i < 6u; i++) EM16(CS_CONN + cco + 2u * i) = 0;
             for (i = 0; i < 4u; i++) EM16(CS_CONN + ivo + 2u * i) = cen.dbg_cfg[3] ? (uint16_t)(cen.iv[7u - 2u * i] | cen.iv[6u - 2u * i] << 8) : (uint16_t)(cen.iv[2u * i] | cen.iv[2u * i + 1u] << 8);
             for (i = 0; i < 8u; i++) EM16(CS_CONN + sko + 2u * i) = cen.dbg_cfg[2] == 1u ? (uint16_t)(sk[2u * i] | sk[2u * i + 1u] << 8) : cen.dbg_cfg[2] == 2u ? (uint16_t)(sk[15u - 2u * i] << 8 | sk[14u - 2u * i]) : (uint16_t)(sk[14u - 2u * i] << 8 | sk[15u - 2u * i]);
@@ -590,6 +592,8 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF0;
         for (i = 0, k = 3; i < 8u; i++) { p[k++] = (uint8_t)cen.dbg_cfg[i]; p[k++] = (uint8_t)(cen.dbg_cfg[i] >> 8); }
         p[k++] = cen.dbg_enc_max; p[k++] = cen.mic_err; p[k++] = cen.smp; p[k++] = cen.enc;
+        for (i = 0; i < 8u; i++) { p[k++] = (uint8_t)cen.dbg_stat[i]; p[k++] = (uint8_t)(cen.dbg_stat[i] >> 8); }
+        p[k++] = (uint8_t)EM16(CS_CONN + C_LINK); p[k++] = (uint8_t)(EM16(CS_CONN + C_LINK) >> 8);
         if (n == 4u && q[3] == 1u) { cen.dbg_enc_max = 0; cen.mic_err = 0; }
         return k;
     }

@@ -75,7 +75,7 @@ def apply(stage,source):
             s=replace(s,'    plog(0x82, (uint32_t)p[0] << 16 | (len > 1 ? p[1] : 0) << 8 | len);   /* debug: LL control in: opcode, 2nd byte, length */',
                 '    for (unsigned j = 0; j < 4u; j++) cen.dbg_last_ll[j] = j < len ? p[j] : 0;\n    if (cen.role && cen_ll(p, len)) return;')
             s=replace(s,'        if (stat & 0x1Eu) { ble.rx_err++; continue; }',
-                '        if (stat & 0x10u) cen.mic_err++;\n        if (stat & 0x1Eu) { ble.rx_err++; continue; }')
+                '        if (stat & 0x10u) cen.mic_err++;\n        if (cen.role) { for (unsigned j = 0; j < 7u; j++) if (stat & (1u << j)) cen.dbg_stat[j]++; if (!(stat & 0x7Fu)) cen.dbg_stat[7]++; }\n        if (stat & 0x1Eu) { ble.rx_err++; continue; }')
             s=replace(s,'    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */',
                 '    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */\n    if (cen.role && cid != 4 && cen_l2cap(cid, p + 4, plen)) return;')
             s=replace(s,'    if (st & (1u << 5)) ble.errors++;',
