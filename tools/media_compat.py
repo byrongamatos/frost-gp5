@@ -46,6 +46,8 @@ def apply(stage,source):
             s=s.replace('advertising as OpenGP5','advertising as Frost')
         if name=='bt/ble.h':
             s=replace(s,'void ble_poll(void);','void gp5_bt_set_enabled(int on);\nvoid ble_poll(void);')
+            # Controller mode (media_ble_central.inc): scanning and initiating follow the upstream states.
+            s=replace(s,'BLE_CONNECTED = 2 };','BLE_CONNECTED = 2, BLE_SCANNING = 3, BLE_INITIATING = 4 };')
         if name=='bt/ble.c':
             s=replace(s,'int ble_start(const uint8_t addr[6]',
                 'static unsigned frost_ble_ready;\nint ble_start(const uint8_t addr[6]')
@@ -56,7 +58,25 @@ def apply(stage,source):
             s=replace(s,'    ble.state = BLE_ADVERTISING;\n    adv_schedule(slot_now());\n    return 0;',
                 '    ble.state = BLE_OFF;\n    frost_ble_ready = 1;\n    return 0;')
             s=replace(s,'void ble_poll(void) {',
-                '#include "media_bluetooth.inc"\nvoid ble_poll(void) {')
+                '#include "media_ble_central.inc"\n#include "media_bluetooth.inc"\nvoid ble_poll(void) {')
+            # Controller mode: the central role's hooks. Its state and prototypes come before the event
+            # code; advertising's schedule becomes the scan's, and the connection's events its own.
+            s=replace(s,'static uint32_t adv_next;',
+                '#define FROST_BLE_CENTRAL_DECLARATIONS\n#include "media_ble_central.inc"\n#undef FROST_BLE_CENTRAL_DECLARATIONS\nstatic uint32_t adv_next;')
+            s=replace(s,'static void adv_schedule(uint32_t after)\n{\n',
+                'static void adv_schedule(uint32_t after)\n{\n    if (frost_ble_mode >= FROST_BLE_CONTROLLER) { cen_schedule(after); return; }\n')
+            s=replace(s,'static void conn_after_event(int ran)\n{\n    uint32_t n, start;\n',
+                'static void conn_after_event(int ran)\n{\n    uint32_t n, start;\n    if (cen.role) { cen_after_event(ran); return; }\n')
+            s=replace(s,'        if (ble.state == BLE_ADVERTISING) {\n            if ((ph & 0xFu) == 5u && len >= 34u) {',
+                '        if (ble.state >= BLE_SCANNING) { if (!(stat & 1u)) cen_adv_rx(buf, len, ph, EM16(d + 6)); }\n        else if (ble.state == BLE_ADVERTISING) {\n            if ((ph & 0xFu) == 5u && len >= 34u) {')
+            s=replace(s,'    else if (was == BLE_ADVERTISING && ble.state == BLE_ADVERTISING && !ev.pending) adv_schedule(fin);',
+                '    else if (was == BLE_ADVERTISING && ble.state == BLE_ADVERTISING && !ev.pending) adv_schedule(fin);\n    else if (was >= BLE_SCANNING && ble.state >= BLE_SCANNING && !ev.pending) cen_event_end(fin);')
+            s=replace(s,'        return;                                                 /* commands, confirmations: nothing to answer */',
+                '        cen_att(p, len); return;                                /* a client\'s answers; commands, confirmations */')
+            s=replace(s,'    if (ble.state == BLE_ADVERTISING) {\n        /* advertising whose events stopped',
+                '    if (ble.state == BLE_ADVERTISING || ble.state >= BLE_SCANNING) {\n        /* advertising whose events stopped')
+            s=replace(s,'        if (ble.state == BLE_ADVERTISING && ble.events == seen) {',
+                '        if ((ble.state == BLE_ADVERTISING || ble.state >= BLE_SCANNING) && ble.events == seen) {')
             s=replace(s,'    uint32_t now = gp5_ms(), on;',
                 '    uint32_t now = gp5_ms(), on;\n    if (ble.state == BLE_OFF) return;')
             s=replace(s,'    tr(0x10 | was, st);',

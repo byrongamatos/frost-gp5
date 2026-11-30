@@ -11,6 +11,8 @@ volatile uint32_t gp5_link_t_in,gp5_link_t_out;
 unsigned fw_media_host(const uint8_t *q,unsigned n,uint8_t *p,unsigned max)
 {
     unsigned i;uint32_t v[6];
+    /* 7E 23: Bluetooth status and controller-mode development access (media_ble_central.inc). */
+    if(n>=2 && q[0]==0x7e && q[1]==0x23){extern unsigned frost_ble_host(const uint8_t *,unsigned,uint8_t *,unsigned);return frost_ble_host(q,n,p,max);}
     /* 7E 21 [direct 0/1]; upstream 7E 19 is Frost's live-slot query already. */
     if(n<2 || n>3 || q[0]!=0x7e || q[1]!=0x21 || max<32)return 0;
     if(n==3){if(q[2]>1)return 0;gp5_usb_audio_set_direct(q[2]);}
