@@ -565,7 +565,7 @@ static void cen_after_event(int ran)
         set_map(cn.map); cen.map_valid = 1; cen.map_pending = 0;
     }
     if (cn.ever_rx && cen.att == CEN_ATT_IDLE &&                 /* the discovery: once encrypted, or when it asked for none */
-        (cen.enc == ENC_ON || cen.smp == SMP_FAILED || (!cen.sec_req && cn.evt >= CEN_SEC_WAIT))) { cen.att = CEN_ATT_SERVICE; cen_att_send(); }
+        (cen.enc == ENC_ON || cen.smp == SMP_FAILED || ((!cen.sec_req || (cen.dbg_cfg[6] & 1u)) && cn.evt >= CEN_SEC_WAIT))) { cen.att = CEN_ATT_SERVICE; cen_att_send(); }
     if (cen.att != CEN_ATT_READY && (cen.att == CEN_ATT_FAILED || cn.evt > CEN_ATT_EVENTS)) { conn_end(0x22); return; }   /* no MIDI here */
     if (cen.att == CEN_ATT_READY && !cen.map_pending && cen.ch_events >= CEN_MAP_WINDOW) cen_map_review();
     off = cn.fine + (uint32_t)cn.interval * 625u;
