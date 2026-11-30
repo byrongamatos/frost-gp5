@@ -1,0 +1,40 @@
+# Fork-only research aid: disassemble functions of MVsilicon's public BP10 SDK build with the pinned Andes toolchain.
+name: Disassemble
+on:
+  push:
+    branches: ['ci-disasm']
+  workflow_dispatch:
+jobs:
+  disasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Toolchain
+        run: |
+          sudo dpkg --add-architecture i386 && sudo apt-get update && sudo apt-get install -y libc6-i386 xz-utils
+          W=/home/runner/frost-work; mkdir -p $W
+          python tools/fetch_pinned_toolchains.py --output $W/compiler-archives
+          bash tools/setup_toolchains.sh $W/compiler-archives $W/toolchains
+      - name: Disassemble
+        run: |
+          W=/home/runner/frost-work; OD=$W/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf-objdump
+          B=https://raw.githubusercontent.com/ZhiqingLi/Sdk_Refresh/HEAD/Mv_BP10X/BT_Audio_APP/Debug/output
+          curl -sfL -o bp10.bin "$B/BT_Audio_APP.bin"; curl -sfL -o sym.txt "$B/symbol.txt"
+          $OD --help | grep -i -A3 'supported architectures' || true
+          mkdir -p out
+          dis(){ for m in nds32 nds32:v3 n1h_v3; do $OD -D -b binary -m $m -EL --adjust-vma=0 --start-address=$(( $1 )) --stop-address=$(( $2 )) bp10.bin > out/tmp.txt 2>&1 && break; done; echo "== $3 ($1..$2)"; cat out/tmp.txt | sed -n '7,400p'; }
+          while read a t n; do
+            case "$n" in ble_crypt_mode_setf|ble_txcrypt_en_setf|ble_rxcrypt_en_setf|ble_sk_setf|ble_iv_setf|ble_txccmpktcnt0_set|ble_rxccmpktcnt0_set|llc_start_enc_rx|llc_start_enc_tx|llm_encryption_done|llm_encryption_start|lld_crypt_isr|ble_aescntl_set|ble_aesptr_set|ble_aeskey31_0_set)
+              s=$((16#$a)); e=$(awk -v s=$s 'BEGIN{best=0}{v=strtonum("0x"$1); if(v>s && (best==0||v<best))best=v}END{printf "%d",best}' sym.txt); [ $((e-s)) -gt 600 ] && e=$((s+600))
+              dis $s $e "$n" >> out/disasm.txt;;
+            esac
+          done < sym.txt
+          grep -E ' (em_ble|ble)_' sym.txt | sort > out/ble_symbols.txt
+          cat out/disasm.txt | head -700
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disasm
+          path: out
