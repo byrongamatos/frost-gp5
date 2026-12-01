@@ -228,16 +228,22 @@ void frost_irl_check(void);
 FROST_AUDIO_RAM void frost_irl_check(void)
 {
     FrostIrlState *s=FROST_IRL;const uint8_t *r;unsigned o;
-    s->checked=1;s->frame_ok=0;s->why=5u;s->why_lag=0xffu;s->why_tag=0;s->why_age=FROST_IRL_CLOCK()-s->kick_at;
+    s->checked=1;s->frame_ok=0;
+#ifdef FROST_IRL_CAPTURE
+    s->why=5u;s->why_lag=0xffu;s->why_tag=0;s->why_age=FROST_IRL_CLOCK()-s->kick_at;
+#define FROST_IRL_WHY(v) (s->why=(v))
+#else
+#define FROST_IRL_WHY(v) ((void)0)
+#endif
     if(!s->started){return;}
-    s->why=1u;
+    FROST_IRL_WHY(1u);
     /* Match the platform's spi1_block(): close the preceding SPI transfer
      * before testing DMA completion, then KICK clears this bit for the next
      * transfer. Without this boundary an interrupted slave exchange can stay
      * shifted across every subsequent DMA re-arm. Keep it before BUSY too. */
     FROST_IRL_FINISH();
     if(FROST_IRL_BUSY()){++s->busy;return;}
-    s->why=2u;
+    FROST_IRL_WHY(2u);
     __asm__ volatile("" ::: "memory");   /* the DMA finished: read the buffer now */
     r=FROST_IRL_RXB;
     {const volatile uint8_t *v=(const volatile uint8_t *)r;
@@ -246,12 +252,18 @@ FROST_AUDIO_RAM void frost_irl_check(void)
            v[o+2]==(uint8_t)(FROST_IRL_SYNC_N>>16) && v[o+3]==(uint8_t)(FROST_IRL_SYNC_N>>24))break;}
     s->raw0=frost_irl_ld(r);s->raw1=frost_irl_ld(r+4u);
     if(o>FROST_IRL_PAD)return;
-    ++s->sync_seen;s->last_lag=o;s->why_lag=o;s->why=3u;
+    ++s->sync_seen;s->last_lag=o;FROST_IRL_WHY(3u);
+#ifdef FROST_IRL_CAPTURE
+    s->why_lag=o;
+#endif
     r+=o+4u;s->rxoff=o+4u;  /* byte offset of word 0 */
     if(frost_irl_ld(r+4u*FROST_IRL_W_MAGIC)!=FROST_IRL_MAGIC_N)return;
-    ++s->magic_ok;s->last_tag=frost_irl_ld(r+4u*FROST_IRL_W_TAG);s->why_tag=s->last_tag;s->why=4u;
+    ++s->magic_ok;s->last_tag=frost_irl_ld(r+4u*FROST_IRL_W_TAG);FROST_IRL_WHY(4u);
+#ifdef FROST_IRL_CAPTURE
+    s->why_tag=s->last_tag;
+#endif
     if(s->last_tag!=s->block-2u)return;
-    s->why=0;
+    FROST_IRL_WHY(0u);
     s->ready=frost_irl_ld(r+4u*FROST_IRL_W_FLAGS);s->ctl_cycles=frost_irl_ld(r+4u*FROST_IRL_W_SIDE);s->frame_ok=1;
 #ifdef FROST_USB_AUDIO
     /* Snapshot before any new exchange can replace this RX buffer. */
@@ -390,12 +402,14 @@ FROST_AUDIO_RAM void frost_irl_block_end(void)
     if(!(s->written&0x100u)){s->written&=3u;frost_irl_send();}
     c+=FROST_IRL_CLOCK()-t0;if(c>s->cyc_max)s->cyc_max=c;
     if(++s->cyc_blocks>=689u){s->cyc_prev=s->cyc_max;s->cyc_max=0;s->cyc_blocks=0;}
+#ifdef FROST_IRL_CAPTURE   /* diagnostic builds (2026-12-01: LARGE RAM is full in the release) */
     if(!s->frame_ok && s->started && (s->cap_n || s->good_run>=64u) && s->cap_n<6u){
         if(!s->cap_n){s->cap[0]=s->block;s->cap[1]=FROST_IRL_LAST_TOTAL();s->cap[2]=s->good_run;}
         s->cap[3u+2u*s->cap_n]=(s->why<<24)|((s->why_lag&0xffu)<<16)|((s->why_tag-(s->block-2u))&0xffffu);
         s->cap[4u+2u*s->cap_n]=(s->why_age&0xfffffu)|((FROST_IRL_LAST_TOTAL()>>12)<<20);
         ++s->cap_n;
     }
+#endif
     if(s->frame_ok){++s->frames_ok;++s->good_run;s->bad_run=0;s->bad_seq=0;}
     else{if(s->started)++s->frames_bad;++s->bad_run;s->good_run=0;
         if(s->started && !s->pause && ++s->bad_seq>=FROST_IRL_RESYNC_BAD){

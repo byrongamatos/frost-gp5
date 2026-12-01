@@ -158,7 +158,7 @@ static float frost_ir_fft_spectrum[FROST_IR_FFT_PARTS][FROST_IR_FFT_SIZE];
  * (frost_ovl_fits, the loader's own size arithmetic; FROST_SLOT_CHAIN_FULL
  * otherwise). Before the first load every entry is NULL and overlay types
  * pass their input; a module that still does not fit counts an overflow. */
-#define FROST_OVL_POOL 10112u  /* nine slots: +2256 from the 750 ms delay ring (was 7856). 32l: was 8960; 256 bytes to frost_ovl_kernel; beta.10: 768 to the tail code (LARGE); drives2: 16 and BASS-era: 64 to frost_ovl_kernel (room for 16 more effects) */
+#define FROST_OVL_POOL 10048u  /* half-rate SPACE wrapper in LARGE: -64 (2026-12-01). nine slots: +2256 from the 750 ms delay ring (was 7856). 32l: was 8960; 256 bytes to frost_ovl_kernel; beta.10: 768 to the tail code (LARGE); drives2: 16 and BASS-era: 64 to frost_ovl_kernel (room for 16 more effects) */
 static uint32_t frost_ovl_pool[FROST_OVL_POOL/4u] GP5_LARGE;
 #define FROST_OVL_MODULES(M) \
     M(ts,FROST_TS,frost_ts_sample) \
@@ -693,12 +693,14 @@ static int fw_command(uint32_t cmd,const uint8_t *p,uint32_t n)
             uint32_t op=gp5_get32(p+8);
             if(op==FROST_IRL_LOADER_QUIET)frost_irl_quiet();else frost_irl_flash_control(op);
         }
+#ifdef FROST_IRL_CAPTURE
         if(p && n==12 && gp5_get32(p+8)==FROST_IRL_CAPTURE_READ){   /* capture instead of status, then re-arm it */
             r[0]=1;r[1]=st->cap_n;r[2]=st->frames_bad;for(i=0;i<15;++i)r[3+i]=st->cap[i];FROST_IRL->cap_n=0;
             reply[0]=0x4e;reply[1]=0x7f;reply[2]=76;reply[3]=0;
             for(i=0;i<18;++i)for(b=0;b<4;++b)reply[4+4*i+b]=(uint8_t)(r[i]>>(8*b));
             gp5_reply(reply,sizeof(reply));return 1;
         }
+#endif
         r[0]=1;r[1]=st->quiet;r[2]=frost_ir_remote;r[3]=st->frames_ok;r[4]=st->frames_bad;r[5]=st->busy;r[6]=st->switches;
         r[7]=st->ctl_cycles;r[8]=st->block;r[9]=st->ready;r[10]=st->version[0]|(st->version[1]<<8);
         r[11]=st->sync_seen;r[12]=st->magic_ok;r[13]=st->last_lag;r[14]=st->last_tag;

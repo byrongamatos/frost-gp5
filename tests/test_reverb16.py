@@ -52,6 +52,10 @@ class Reverb16Tests(unittest.TestCase):
         rows=[]
         for kind,mode,p in [(0,0,(.9,.5,1)),*[(1,m,(100,50,85)) for m in range(5)],(2,0,(50,100,50))]:
             a=self.render(0,kind,mode,x,p);b=self.render(1,kind,mode,x,p)
+            if kind==1 and mode<4:
+                # ROOM..MOD run their wet network at half rate (2026-12-01): no sample match with the
+                # full-rate float network; test_half_rate_modes_track_the_full_rate_tail checks them.
+                self.assertTrue(all(math.isfinite(v) and abs(v)<=16 for v in b));continue
             if (kind,mode)==(1,4):
                 # 32a: compact SHIMMER aligns its grain restarts; the frozen
                 # float legacy copy does not, so only bounds are comparable.
@@ -130,10 +134,44 @@ class Reverb16Tests(unittest.TestCase):
                 for s in range(66150,n,11025):
                     sig=sum(v*v for v in a[s:s+11025])/11025
                     if not 1e-10<sig<1e-4:continue          # -100..-40 dBFS windows
+                    if kind==1 and mode<4:
+                        # half-rate modes: the tail level tracks the float network down to -100 dBFS
+                        # (6 dB: this low chord sits on different comb peaks when the lines change length,
+                        # and half-rate PLATE decays its lows a little faster: -3.7..-5.4 dB here, within
+                        # 2.1 dB on broadband input; a graining or cut-off tail misses by far more)
+                        got=sum(v*v for v in b[s:s+11025])/11025
+                        self.assertLess(abs(10*math.log10(max(got,1e-30)/sig)),6,(s/44100,10*math.log10(sig)))
+                        checked+=1;continue
                     err=sum((v-w)**2 for v,w in zip(a[s:s+11025],b[s:s+11025]))/11025
                     self.assertGreater(10*math.log10(sig/max(err,1e-30)),55,(s/44100,10*math.log10(sig)))
                     checked+=1
                 self.assertGreaterEqual(checked,2)
+    def test_half_rate_modes_track_the_full_rate_tail(self):
+        """2026-12-01, nine slots: ROOM, HALL, PLATE and MOD run their wet network at 22,050 Hz.
+        After a guitar-band noise burst their tail stays within about 2.5 dB of the full-rate
+        float network for 2.5 s at every TONE (same decay time), and interpolation images above
+        11 kHz stay at the full-rate level (PLATE a little brighter: 5-11 kHz content ~50 dB
+        under its tail)."""
+        import cmath,random
+        r=random.Random(5);n=44100*3;x=[0.]*n;l1=l2=0.
+        for i in range(22050):v=r.uniform(-1,1);l1+=.35*(v-l1);l2+=.35*(l1-l2);x[i]=.3*l2
+        def fft(a):
+            if len(a)==1:return a
+            e=fft(a[0::2]);o=fft(a[1::2]);h=len(a)//2;t=[cmath.exp(-2j*math.pi*k/len(a))*o[k] for k in range(h)]
+            return [e[k]+t[k] for k in range(h)]+[e[k]-t[k] for k in range(h)]
+        def above(y,hz):
+            N=len(y);Y=fft([y[i]*(.5-.5*math.cos(2*math.pi*i/N)) for i in range(N)]);P=[abs(v)**2 for v in Y[:N//2]]
+            return 10*math.log10(sum(P[int(hz*N/44100):])/sum(P[1:]))
+        for mode in range(4):
+            for tone in (20,50,100):
+                with self.subTest(mode=mode,tone=tone):
+                    a=[v-d for v,d in zip(self.render(0,1,mode,x,(100,tone,70)),x)]
+                    b=[v-d for v,d in zip(self.render(1,1,mode,x,(100,tone,70)),x)]
+                    for s in range(22050,n-11025,11025):
+                        ea=sum(v*v for v in a[s:s+11025]);eb=sum(v*v for v in b[s:s+11025])
+                        if ea<1e-9:continue
+                        self.assertLess(abs(10*math.log10(eb/ea)),2.5,(s/44100))
+                    if tone==50:self.assertLess(above(b[22050:22050+4096],11025),above(a[22050:22050+4096],11025)+(10 if mode==2 else 3))
     def test_quiet_tail_does_not_leave_persistent_quantizer_noise(self):
         x=[1.]+[0.]*440999
         for kind,mode,p in [(0,0,(.95,.5,1)),(1,1,(100,50,100)),(2,0,(50,100,50))]:

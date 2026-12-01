@@ -6,6 +6,7 @@
  * runs the controller's exchange-done handler. Host check, not a pedal test. */
 #define FROST_IR_LINK 1
 #define FROST_IRL_HOST 1
+#define FROST_IRL_CAPTURE 1   /* the first-bad-frame capture (diagnostic builds) */
 #include "../engine/bundle.c"
 #include <string.h>
 #if defined(_WIN32)
