@@ -20,6 +20,16 @@ static float ws_spectrum[FROST_IR_FFT_PARTS][FROST_IR_FFT_SIZE];
 #endif
 static unsigned ln_assets_busy;
 #define FROST_IRL_ASSETS_BUSY ln_assets_busy
+#ifdef FROST_IRL_TIMED
+/* Timed wire (2026-12-01): every block advances a cycle clock by ln_next (one period by
+ * default). An exchange started less than LN_SLAVE_REARM after the previous one catches the
+ * slave before its interrupt re-armed it: the slave stays shifted, as on the pedal. */
+#define LN_SLAVE_REARM 262000u
+static uint32_t ln_clock,ln_next=278494u,ln_kick_clock,ln_kick_seen;
+#undef FROST_IRL_CLOCK
+#define FROST_IRL_CLOCK() ln_clock
+API void ln_gap(unsigned cycles){ln_next=cycles;}
+#endif
 #include "../firmware/dsp/ir_link.h"
 #include "../firmware/controller/ir_link.h"
 #ifdef FROST_USB_AUDIO
@@ -59,6 +69,9 @@ API void ln_init(unsigned two)
     frost_irl_init();irl_start();
     ln_starts_seen=frost_irl_host_starts;ln_lag=0;ln_deliver=1;ln_ctl_skip=0;frost_irl_host_busy=0;ln_shifted=0;ln_ms=0;ln_lost_seen=irl.lost;irl_seen_blocks=0;irl_quiet_since=0;
     irl_flash_depth=irl_flash_writes=0;irl_host_pause_fail=irl_host_resume_fail=irl_host_controls=0;
+#ifdef FROST_IRL_TIMED
+    ln_clock=0;ln_next=278494u;ln_kick_seen=0;
+#endif
 }
 API int ln_load(unsigned slot,const float *h,unsigned taps)
 {
@@ -90,11 +103,17 @@ API int ln_block(const float *in,float *out)
 #ifdef FROST_USB_AUDIO
     for(unsigned i=0;i<64;++i)FROST_MEDIA_RECORD[i]=((FROST_IRL->block+1u)<<16)|i;
 #endif
+#ifdef FROST_IRL_TIMED
+    ln_clock+=ln_next;ln_next=278494u;
+#endif
     frost_irl_block_begin();
     r=frost_chain_process_guarded(&frost_chain,in,out,64,0);
     frost_irl_block_end();
 
     {unsigned kicked=frost_irl_host_starts!=ln_starts_seen;
+#ifdef FROST_IRL_TIMED
+     if(kicked){if(ln_kick_seen && ln_clock-ln_kick_clock<LN_SLAVE_REARM)ln_shifted=1;ln_kick_clock=ln_clock;ln_kick_seen=1;}
+#endif
      if(kicked){ln_starts_seen=frost_irl_host_starts;if(ln_deliver)ln_wire();}
      /* the controller's main loop: 1.45 ms per block, its 20 ms re-arm when no
       * valid frame arrived. A re-arm while the DSP keeps clocking lands
@@ -132,7 +151,8 @@ API unsigned ln_stat(unsigned i)
 {
     const FrostIrlState *s=FROST_IRL;
     uint32_t v[]={s->frames_ok,s->frames_bad,s->busy,s->switches,s->block,s->ready,s->version[0],s->version[1],
-                  irl.blocks,irl.refused,irl.ready,s->good_run,s->bad_run,frost_irl_host_starts,s->resyncs,irl.lost};
+                  irl.blocks,irl.refused,irl.ready,s->good_run,s->bad_run,frost_irl_host_starts,s->resyncs,irl.lost,
+                  s->kick_skips,s->kick_min,s->kick_near};
     return i<sizeof v/sizeof v[0]?v[i]:0;
 }
 API float ln_scale(unsigned j){return FROST_IRL->scale[j];}

@@ -212,4 +212,34 @@ class RequiredRemoteTests(unittest.TestCase):
         self.assertEqual(c.ln_begin_without_ir(0),1)
         self.assertEqual(c.ln_end_without_ir(),0)
 
+class ExchangeSpacingTests(unittest.TestCase):
+    """2026-12-01, nine slots: a late block is followed by a catch-up block whose exchange
+    starts early. On the pedal that caught the controller's SPI slave before it re-armed: the
+    link stayed shifted, the DSP paused it and the controller re-armed it (cabinet out for
+    0.1-0.2 s). The timed wire models the slave; FROST_IRL_MIN_GAP skips such an exchange."""
+    def lib(self,guard):
+        flags=['-DFROST_IR_FFT_PARTS=8u','-DFROST_IR_FFT_SPLIT_SPECTRUM=1','-DFROST_IRL_TIMED=1']+(['-DFROST_IRL_MIN_GAP=262000u'] if guard else [])
+        c=ct.CDLL(str(build(ROOT/('build/ir_link_timed%d'%guard+('.dll' if os.name=='nt' else '.so')),ROOT/'tests/ir_link_host.c',
+            includes=[ROOT/'tests/stubs'],flags=flags)))
+        c.ln_init(0);h=cab();self.assertEqual(c.ln_load(0,(ct.c_float*len(h))(*h),len(h)),1);return c
+    def blocks(self,c,x):
+        out=[]
+        for b in range(len(x)//64):
+            i=F64(*x[64*b:64*b+64]);o=F64();self.assertEqual(c.ln_block(i,o),1);out+=list(o)
+        return out
+    def late_then_catch_up(self,c):
+        x=tone(64*1200);self.blocks(c,x[:64*700]);self.assertEqual(c.ln_remote(),1)
+        before=[c.ln_stat(i) for i in (1,14,15)]   # frames_bad, DSP resyncs, controller re-arms
+        c.ln_gap(278494+20000);self.blocks(c,x[64*700:64*701])   # a late block (a command ran first)
+        c.ln_gap(258000);y=self.blocks(c,x[64*701:64*1200])      # the catch-up block starts right after it
+        return [c.ln_stat(i)-b for i,b in zip((1,14,15),before)],y
+    def test_without_the_guard_one_early_exchange_shifts_the_link(self):
+        (bad,resyncs,rearms),_=self.late_then_catch_up(self.lib(0))
+        self.assertGreaterEqual(bad,32);self.assertGreaterEqual(resyncs,1);self.assertGreaterEqual(rearms,1)
+    def test_guard_skips_the_early_exchange_and_stays_in_step(self):
+        c=self.lib(1);(bad,resyncs,rearms),y=self.late_then_catch_up(c)
+        self.assertEqual(c.ln_stat(16),1)                               # one exchange skipped
+        self.assertLessEqual(bad,3);self.assertEqual((resyncs,rearms),(0,0))
+        self.assertGreater(max(abs(v) for v in y[-64*100:]),0.01)      # the cabinet plays on
+        self.assertEqual(c.ln_stat(17),258000)                           # shortest spacing seen
 if __name__=='__main__':unittest.main()

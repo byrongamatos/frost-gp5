@@ -22,6 +22,10 @@ int frost_ovl_fits(const unsigned *types);
 #ifdef FROST_IR_LINK
 #define FROST_IRL_REQUIRE_REMOTE 1       /* playable chains budget for controller IR */
 #define FROST_IRL_CLOCK() REG(0xE0001004u)   /* DWT cycle counter */
+/* Shortest IR-link exchange spacing started (ir_link.h); the block period is 278,494. */
+#ifndef FROST_IRL_MIN_GAP
+#define FROST_IRL_MIN_GAP 262000u
+#endif
 #define FROST_EDIT_BLOCKS 1                     /* 31y9: block paths while knobs move */
 #define FROST_LOAD_ADMIT 1                      /* 32i: refuse chains over the DSP budget (engine/load_budget.h) */
 #define FROST_LINE_LATE_RELEASE 1378u          /* 31y14: overload mute releases after 2 s on time */
@@ -691,7 +695,11 @@ static int fw_command(uint32_t cmd,const uint8_t *p,uint32_t n)
         }
         r[0]=1;r[1]=st->quiet;r[2]=frost_ir_remote;r[3]=st->frames_ok;r[4]=st->frames_bad;r[5]=st->busy;r[6]=st->switches;
         r[7]=st->ctl_cycles;r[8]=st->block;r[9]=st->ready;r[10]=st->version[0]|(st->version[1]<<8);
-        r[11]=st->sync_seen;r[12]=st->magic_ok;r[13]=st->last_lag;r[14]=st->last_tag;r[15]=st->raw0;r[16]=st->raw1;r[17]=st->resyncs;
+        r[11]=st->sync_seen;r[12]=st->magic_ok;r[13]=st->last_lag;r[14]=st->last_tag;
+        /* 2026-12-01: words 15/16 were raw RX diagnostics; now exchange spacing since the last status read:
+         * shortest gap (cycles), then skipped | near-minimum starts << 16. */
+        r[15]=st->kick_min;r[16]=(st->kick_skips&0xffffu)|(st->kick_near<<16);r[17]=st->resyncs;
+        FROST_IRL->kick_min=0xffffffffu;
         reply[0]=0x4e;reply[1]=0x7f;reply[2]=76;reply[3]=0;
         for(i=0;i<18;++i)for(b=0;b<4;++b)reply[4+4*i+b]=(uint8_t)(r[i]>>(8*b));
         gp5_reply(reply,sizeof(reply));return 1;

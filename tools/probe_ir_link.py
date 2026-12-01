@@ -5,7 +5,7 @@ probe_gp5_startup.py. No setting, counter or flash changes.
 Usage: probe_ir_link.py --stage <stage dir> [--count N]"""
 import argparse,json,struct,sys,time
 from pathlib import Path
-NAMES=['version','quiet','remote','frames_ok','frames_bad','busy','switches','ctl_cycles','block','ready','versions','sync_seen','magic_ok','last_lag','last_tag','rx_word0','rx_word1','resyncs']
+NAMES=['version','quiet','remote','frames_ok','frames_bad','busy','switches','ctl_cycles','block','ready','versions','sync_seen','magic_ok','last_lag','last_tag','gap_min','gap_skips_near','resyncs']   # gap_*: exchange spacing since the last read
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--stage',type=Path,required=True);p.add_argument('--count',type=int,default=3)
     a=p.parse_args();sys.path.insert(0,str((a.stage/'tools').resolve()));import gp5tool
@@ -22,7 +22,8 @@ def main():
             d=bytes(r[4:4+r[3]])
             if len(d)<48 or d[:2]!=b'\x4e\x7f':out.append(dict(error='reply',reply=d.hex()));break
             k=min(18,(len(d)-4)//4);v=struct.unpack_from('<%dI'%k,d,4);row=dict(zip(NAMES,v))
-            for f in ('ready','versions','rx_word0','rx_word1'):
+            if 'gap_skips_near' in row:v=row.pop('gap_skips_near');row['gap_skips']=v&0xffff;row['gap_near']=v>>16
+            for f in ('ready','versions'):
                 if f in row:row[f]=hex(row[f])
             out.append(row)
             c=gp5tool.ask(link,b'\x7e\x13',b'\x7e\x13',1.0)
