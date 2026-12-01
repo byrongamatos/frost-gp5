@@ -50,10 +50,14 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * 39,656 -> 33,770, GE-7 38,134 -> 33,888, NS-2 34,574 -> 16,777. */
       3700,  8200,  6200, 23900, 10800, 23100,   /*  0.. 5 */
      22600, 22500, 66900, 33300, 41200, 39300,   /*  6..11 */
-     27300, 51900, 42200, 37200, 35600, 32000,   /* 12..17 */
+     /* 17 DIGI, 19 SPACE (HALL), 42 TAPE, 60 PING: half-rate echo/reverb paths (B1/B2, 2026-12-01),
+      * pedal quiet block total with the block removed from the target chain (GATE BOOST TS EQ IR
+      * CHORUS DIGI SPACE, no-limit test image): DIGI 35,400 (was costed 32,000, 9k under before
+      * B2), SPACE HALL 42,300 (55,800 before B1), TAPE 32,200 and PING 28,300 swapped in for DIGI. */
+     27300, 51900, 42200, 37200, 35600, 35400,   /* 12..17 */
      /* 22 WARM: 24,000 -> 29,000 (2026-12-01): in the nine-block IR sweep, WARM in place of TREM
       * (18,300) raised the quiet block total by 10.5k, not 5.7k. */
-     55000, 55700, 68700, 18300, 29000, 28800,   /* 18..23 */
+     55000, 42300, 68700, 18300, 29000, 28800,   /* 18..23 */
      /* 28 OCTAVE, 34 DROP: beta.15 splicing shifters (effects/common/pitch_shift.h).
       * NOT yet measured on the pedal: the old pedal maxima (110,700 / 33,500)
       * scaled by the new/old Cortex-M4 emulator block maxima
@@ -69,7 +73,7 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * maximum), US-DLX 51,545 -> 37,548, JAZZ 51,581 -> 35,575, NAM 84,735 ->
       * 74,492. US-DLX, JAZZ and NAM: the old table value scaled by after/before,
       * rounded up; US-DBL 35,575 and CHIME 35,569 (after only): +6%. */
-     52700, 42200, 45800, 39200, 37800, 37800,   /* 42..47 */
+     32200, 42200, 45800, 39200, 37800, 37800,   /* 42..47 */
      37600, 56500, 56500, 56500,   /* 48..51 */
      /* 52..58 ROTARY RING CRUSH H-TREM MUFF BOOST SWELL */
      32900, 13100,  9700, 18700, 36100,  7900, 16200,
@@ -78,8 +82,9 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
      29700,
      /* 60 PING: pedal 2026-11-25 (stereo build), silent, alone, ON: slot 35,503
       * in STEREO (29,877 in MONO) plus ~2,100 for the stereo output stage; with
-      * the ~7% delays add while playing (DIGI 30.1k silent / 32.0k playing). */
-     40100,
+      * the ~7% delays add while playing (DIGI 30.1k silent / 32.0k playing).
+      * Half rate (B2): 28,300 in the target chain (see 17). */
+     28300,
      /* 61 SL-100: pedal 2026-11-25 with the settled block kernel, alone, ON,
       * silent (amp cost does not depend on the signal): LEAD 80,959 (the
       * default and the costliest), CRUNCH 67,399 (BRT 68,485), CLEAN 53,305
@@ -106,13 +111,16 @@ typedef char FrostLoadCostTable[(sizeof frost_load_cost/sizeof frost_load_cost[0
  * 52,145 -> 45,694, PLATE 62,885 -> 53,898, MOD 81,909 -> 75,832, SHIMMER
  * 84,177 -> 72,763), rounded up; SPACE's default (index 19) is HALL. REVERB
  * (8) 64,375 -> 61,265 and SPRING (20) 56,072 -> 58,711 (slower: code
- * placement, not more work) scaled the same way. Re-measure while playing. */
-static const uint32_t frost_load_rv6_mode[5] FROST_XDATA={53600,55700,70000,89900,91800};
+ * placement, not more work) scaled the same way. Re-measure while playing.
+ * B1 (2026-12-01): ROOM/HALL/PLATE/MOD run at half rate; HALL measured 55,800 -> 42,300 in the
+ * target chain, the other three scaled by the same ratio, rounded up; SHIMMER stays full rate. */
+static const uint32_t frost_load_rv6_mode[5] FROST_XDATA={40800,42300,53200,68300,91800};
 /* NAM (FCM) by QUALITY 0 = 2X (the table's 78,000), 1 = LITE: saturation at 1x
- * without the 20-tap anti-alias filters. Emulator 2026-12-01: LITE runs ~17k
- * fewer instructions per block (overlay code in LARGE, ~2.1 cycles each), so
- * LITE is costed 78,000 - 36,000 = 42,000 until it is measured on the pedal. */
-static const uint32_t frost_load_fcm_quality[2] FROST_XDATA={78000,42000};
+ * without the 20-tap anti-alias filters. Pedal 2026-12-01 (stage-b3, load meter,
+ * NAM alone in slot 1, two runs each): process max empty 19,284, 2X 93,676, LITE
+ * 57,103, so NAM adds 74,392 (2X) and 37,819 (LITE). LITE = 78,000 x 37,819/74,392,
+ * rounded up. In the full target chain NAM 2X added ~90k (overloaded run). */
+static const uint32_t frost_load_fcm_quality[2] FROST_XDATA={78000,39700};
 #define FROST_LOAD_MODE_UNKNOWN 255u
 /* The parameter whose value changes a block's cost: SPACE MODE (3), NAM QUALITY (6). */
 static inline unsigned frost_load_mode_param(unsigned type)

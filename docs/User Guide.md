@@ -227,9 +227,9 @@ crackle or mute. The rest is kept for the work around the effects and for
 knob edits: on a fuller chain, turning a knob could make the cabinet IR drop out. The heaviest effects are OCTAVE (about 52% on its own), NAM
 capture (about 28% at 2X), the UK-800, CALI and BROWN heads (about 29%) and the
 reverbs (REVERB 25%, SPRING 24%). SPACE depends on its MODE: ROOM and HALL
-about 23%, PLATE 29%, MOD 35% and SHIMMER 38%. Changing SPACE to a costlier
+about 15%, PLATE 19%, MOD 25% and SHIMMER 33%. Changing SPACE to a costlier
 MODE on a full chain is refused with DSP LIMIT and the old mode keeps
-playing. NAM's QUALITY works the same way: LITE costs about 15%, and
+playing. NAM's QUALITY works the same way: LITE costs about 14%, and
 switching back to 2X on a full chain is refused. Both refusals appear as a popup for about 2.5 seconds.
 
 ### Delay and reverb tails

@@ -115,15 +115,16 @@ class PresetClientTests(unittest.TestCase):
         # 9-slot AMP kernels: UK-800 measured 81,680 -> 56,325 on the pedal, so it now fits (247,300; 234,700 after the reverb work and the measured 19k base).
         old=[dict(type=9,params={}),dict(type=49,params={}),dict(type=3,params={}),dict(type=17,params={}),dict(type=19,params={'MODE':2})]
         # Nine slots (2026-12-01): the budget is 220,000 (IR-link sweep), so this chain is refused again.
-        self.assertEqual(est_modes(old),234700);self.assertGreater(est_modes(old),budget)
-        old[-1]=dict(type=19,params={'MODE':1});self.assertEqual(est_modes(old),220400);self.assertGreater(est_modes(old),budget)   # HALL: just over
-        old[-1]=dict(type=19,params={'MODE':0});self.assertLessEqual(est_modes(old),budget)                                         # ROOM: 218,300 fits
-        # 9-slot work: NAM QUALITY. 2X keeps the table's 78,000; LITE (1x saturation) is costed 42,000.
+        # Half-rate SPACE/DIGI (B1/B2, measured): PLATE still just over, HALL and ROOM fit.
+        self.assertEqual(est_modes(old),221300);self.assertGreater(est_modes(old),budget)
+        old[-1]=dict(type=19,params={'MODE':1});self.assertEqual(est_modes(old),210400);self.assertLessEqual(est_modes(old),budget)  # HALL
+        old[-1]=dict(type=19,params={'MODE':0});self.assertLessEqual(est_modes(old),budget)                                          # ROOM
+        # 9-slot work: NAM QUALITY. 2X keeps the table's 78,000; LITE (1x saturation) measured 39,700.
         nam=[dict(type=33,params={}),dict(type=3,params={})]
-        self.assertEqual(est_modes(nam),est([33,3]));nam[0]=dict(type=33,params={'QUALITY':1});self.assertEqual(est_modes(nam),est([33,3])-36000)
+        self.assertEqual(est_modes(nam),est([33,3]));nam[0]=dict(type=33,params={'QUALITY':1});self.assertEqual(est_modes(nam),est([33,3])-38300)
         # the agreed live chain: gate, boost, TS, EQ, NAM, IR, chorus, delay, SPACE HALL
         live=[dict(type=t,params={}) for t in (32,57,9,31,33,3,22,17,19)]
-        two=est_modes(live);live[4]=dict(type=33,params={'QUALITY':1});self.assertEqual(est_modes(live),two-36000)
+        two=est_modes(live);live[4]=dict(type=33,params={'QUALITY':1});self.assertEqual(est_modes(live),two-38300)
     def test_space_mode_edit_is_refused_when_the_chain_would_not_fit(self):
         """beta.10: SPACE MODE costs 61-106k cycles (measured while playing). On a
         full chain a costlier MODE is refused with the DSP LIMIT popup and the
@@ -149,7 +150,7 @@ class PresetClientTests(unittest.TestCase):
             for slot,t in enumerate((57,33,3,17,19)):self.assertEqual(c.ge_type_change(slot,t),1);self.settle()
             self.assertEqual(c.ge_value(1,6),0)                 # new NAM block: 2X
             self.assertEqual(c.ge_queue(1,6,1),1);self.settle();self.assertEqual(c.ge_value(1,6),1)
-            c.ge_load_budget(c.ge_load_chain()-36000+5000)     # LITE fits, 2X does not
+            c.ge_load_budget(c.ge_load_chain()-38300+5000)     # LITE fits, 2X does not
             self.assertEqual(c.ge_queue(1,6,0),1);self.settle()
             self.assertEqual(c.ge_error(),5);self.assertEqual(c.ge_message(),b'DSP LIMIT');self.assertEqual(c.ge_value(1,6),1)
             c.ge_load_budget(10**9);self.assertEqual(c.ge_queue(1,6,0),1);self.settle();self.assertEqual(c.ge_value(1,6),0)
