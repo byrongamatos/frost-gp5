@@ -28,7 +28,7 @@ API unsigned qp_fast_dispatch(const uint8_t *p,unsigned n,uint8_t *r)
 API void qp_poison_pending_assets(void)
 {unsigned i,j;for(i=0;i<2u;++i){frost_chain.pending_preset.ir_taps[i]=512u;for(j=0;j<FROST_IR_MAX;++j)frost_chain.pending_preset.ir_coefficients[i][j]=9.0f;}}
 API unsigned qp_unused_assets_zero(void)
-{unsigned i,j,used=0;for(i=0;i<6u;++i)used+=frost_chain.pending_preset.types[i]==FROST_IR;
+{unsigned i,j,used=0;for(i=0;i<FROST_SLOT_COUNT;++i)used+=frost_chain.pending_preset.types[i]==FROST_IR;
  for(i=used;i<2u;++i){if(frost_chain.pending_preset.ir_taps[i])return 0;for(j=0;j<FROST_IR_MAX;++j)if(frost_chain.pending_preset.ir_coefficients[i][j]!=0.0f)return 0;}return 1;}
 API void qp_drop_mutation(unsigned count){drop_count=0;qp_hide=count?2u:0u;}
 API void qp_hide_quick(unsigned hide){qp_hide=hide;preset_client.quick_known=0;}

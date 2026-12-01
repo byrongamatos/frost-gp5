@@ -14,5 +14,5 @@ API void slot_guarded(unsigned transition)
  frost_chain_process_guarded(&frost_chain,x,y,64,0);}
 API void slot_clock(uint32_t c){fake_cycle=c;}
 API void slot_reverse(void)
-{unsigned i;for(i=0;i<6;++i)frost_chain.order[i]=5-i;}
+{unsigned i;for(i=0;i<FROST_SLOT_COUNT;++i)frost_chain.order[i]=FROST_SLOT_COUNT-1u-i;}
 API void slot_inplace(uint8_t *p,unsigned n){frost_slot_load_read(&frost_load,p,n,p);}

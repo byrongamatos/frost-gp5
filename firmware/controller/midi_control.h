@@ -1,5 +1,9 @@
 #ifndef FROST_MIDI_CONTROL_H
 #define FROST_MIDI_CONTROL_H
+/* Blocks reachable by the block-knob CCs 32..79 (8 per block) and the scene CC 89 (one
+ * bit per block in a 7-bit value): the first six chain positions. Blocks 7..9 get their
+ * own CCs when the chain grows (9-slot plan). */
+#define FROST_MIDI_BLOCKS 6u
 /* USB-MIDI 1.0 packets, cable 0, channel 1. Called only on the serialized
  * controller loop. No UART IO, allocation or flash writes in this callback.
  * Performance edits use the same coalescing queue as PARA and the website. */
@@ -29,7 +33,7 @@ static int midi_editable(void)
 static int midi_parameter(unsigned position,unsigned parameter,unsigned value)
 {
     unsigned slot;const FrostControlEffect *e;const Parameter *p;int v;
-    if(position>=6u || !midi_editable())return 0;
+    if(position>=FROST_MIDI_BLOCKS || !midi_editable())return 0;
     slot=editor.order[position];e=frost_control_find(editor.types[slot]);
     if(!e || parameter>=e->count)return 0;
     p=&e->p[parameter];v=p->minimum+(int)(((unsigned)(p->maximum-p->minimum)*value+63u)/127u);
@@ -145,7 +149,7 @@ static void fsw_ctl(void)
 {
     unsigned i,mask=0,targets=0;
     ctl_sync();
-    for(i=0;i<6u;++i)if(editor.types[i]!=FROST_EMPTY){if(editor.desired_enabled[i])mask|=1u<<i;targets|=ctl_mask&(1u<<i);}
+    for(i=0;i<FROST_SLOT_COUNT;++i)if(editor.types[i]!=FROST_EMPTY){if(editor.desired_enabled[i])mask|=1u<<i;targets|=ctl_mask&(1u<<i);}
     if(targets && editor_queue_mask(&editor,mask^targets)){changed=1;++generation;}
 }
 static void fsw_fire(FrostFsw *s,unsigned g)       /* g: 0 tap, 1 double, 2 hold, 3 the pair with the next footswitch */
@@ -282,7 +286,7 @@ void fw_midi_event(const uint8_t *packet)
     if(cin==0x0cu && status==0xc0u && cc<128u){(void)midi_load(cc);return;}
     if(cin!=0x0bu || status!=0xb0u || cc>=128u || value>=128u)return;
     if(cc==7u){midi_volume=value;return;}
-    if(cc==80u){if(value<6u)midi_expression_slot=value;return;}
+    if(cc==80u){if(value<FROST_SLOT_COUNT)midi_expression_slot=value;return;}
     if(cc==81u){if(value<8u)midi_expression_param=value;return;}
     if(cc==11u){(void)midi_parameter(midi_expression_slot,midi_expression_param,value);return;}
     if(cc>=32u && cc<=79u){(void)midi_parameter((cc-32u)/8u,(cc-32u)%8u,value);return;}
@@ -305,7 +309,7 @@ void fw_midi_event(const uint8_t *packet)
         if(editor_queue_enable(&editor,editor.order[cc-20u],value>=64u)){changed=1;++generation;}return;
     }
     if(cc==89u && value<64u){
-        unsigned mask=0;for(i=0;i<6u;++i)if(value&(1u<<i))mask|=1u<<editor.order[i];
+        unsigned mask=0;for(i=0;i<FROST_MIDI_BLOCKS;++i)if(value&(1u<<i))mask|=1u<<editor.order[i];
         if(editor_queue_mask(&editor,mask)){changed=1;++generation;}return;
     }
     if(cc==86u){

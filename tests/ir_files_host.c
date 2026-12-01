@@ -5,7 +5,8 @@ API unsigned irf_busy(void){return ir_file_client.state;}
 API unsigned irf_ref(unsigned preset,unsigned bank){uint32_t r=store_preset(preset);return r?FROST_FILE_AT(r)[248+2*bank]|FROST_FILE_AT(r)[249+2*bank]<<8:0xffff;}
 API unsigned irf_record(unsigned index){uint32_t crc;return store_ir_record(index,&crc)!=0;}
 API unsigned irf_command(const uint8_t *p,unsigned n,uint8_t *r){frost_ir_file_command(p,n,r);return 32;}
-API void irf_two(void){uint8_t types[6]={0,1,2,3,3,255},order[6]={0,1,2,3,4,5};editor_queue_route(&editor,types,order,6);}
+API void irf_two(void){static const uint8_t six[6]={0,1,2,3,3,255};uint8_t types[FROST_SLOT_COUNT],order[FROST_SLOT_COUNT];unsigned i;
+ for(i=0;i<FROST_SLOT_COUNT;++i){types[i]=i<6u?six[i]:255;order[i]=(uint8_t)i;}editor_queue_route(&editor,types,order,6);}
 API void irf_value_view(void){selected=3;view=PARAMETERS;parameter=0;}  /* CAB: first row since 2026-11-19 */
 
 API unsigned irf_store_write(unsigned index,const uint8_t *r){

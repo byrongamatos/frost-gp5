@@ -26,7 +26,7 @@ static void fcm_client_init(FrostFcmClient *c,uint32_t now)
 }
 /* First AMP block in route order; 6 = none. */
 static unsigned fcm_client_slot(const FrostEditor *e)
-{unsigned i;for(i=0;i<6;++i)if(e->types[e->order[i]]==FROST_FCM)return e->order[i];return 6;}
+{unsigned i;for(i=0;i<FROST_SLOT_COUNT;++i)if(e->types[e->order[i]]==FROST_FCM)return e->order[i];return FROST_SLOT_COUNT;}
 static unsigned fcm_client_frame(FrostFcmClient *c,FrostEditor *e,unsigned op,uint32_t offset,unsigned count,uint8_t *p)
 {
     uint32_t token=editor_token(e);unsigned i,n=FROST_FCM_REQUEST_BYTES+4u*count;
@@ -43,7 +43,7 @@ static void fcm_client_drop(FrostFcmClient *c,uint32_t now)
 {c->state=FCM_IDLE;c->saved_len=0;c->known=0;++c->failures;c->next_check=now+FCM_BACKOFF_MS;}
 /* Wants the link now? (in a transfer, or a check is due) */
 static int fcm_client_due(const FrostFcmClient *c,const FrostEditor *e,uint32_t now)
-{return c->state!=FCM_IDLE || (editor_editable(e) && !editor_pending(e) && (int32_t)(now-c->next_check)>=0 && fcm_client_slot(e)<6);}
+{return c->state!=FCM_IDLE || (editor_editable(e) && !editor_pending(e) && (int32_t)(now-c->next_check)>=0 && fcm_client_slot(e)<FROST_SLOT_COUNT);}
 static unsigned fcm_client_next(FrostFcmClient *c,FrostEditor *e,uint8_t *p,uint32_t now)
 {
     unsigned slot,i;uint32_t crc=0,record;int index;
@@ -54,7 +54,7 @@ static unsigned fcm_client_next(FrostFcmClient *c,FrostEditor *e,uint8_t *p,uint
         return c->saved_len;
     }
     c->next_check=now+FCM_CHECK_MS;
-    if((slot=fcm_client_slot(e))>=6)return 0;
+    if((slot=fcm_client_slot(e))>=FROST_SLOT_COUNT)return 0;
     index=editor_integer(e,slot,0);
     if(index<0 || index>=(int)FROST_FCM_MODELS)return 0;
     record=store_amp_record((unsigned)index,&crc);

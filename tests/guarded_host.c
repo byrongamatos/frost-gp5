@@ -14,6 +14,7 @@ API unsigned guarded_calls(unsigned which){return which?amp_resets:amp_calls;}
 API void guarded_saturate(void){state.faults=UINT32_MAX;}
 API unsigned guarded_started(void){return state.started;}
 API unsigned guarded_transition(void)
-{unsigned types[6]={FROST_GAIN,FROST_GATE,FROST_EQ,FROST_IR,FROST_EMPTY,FROST_EMPTY};
- unsigned order[6]={1,0,2,3,4,5};return frost_chain_request_route(&state,types,order,3);}
+{unsigned types[FROST_SLOT_COUNT],order[FROST_SLOT_COUNT],i;
+ for(i=0;i<FROST_SLOT_COUNT;++i){types[i]=frost_default_type(i);order[i]=i;}order[0]=1;order[1]=0;
+ return frost_chain_request_route(&state,types,order,3);}
 API unsigned guarded_position(void){return state.fade_position;}

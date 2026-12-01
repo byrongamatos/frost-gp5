@@ -39,7 +39,7 @@ API void du_ui_init(void)
     usage_now=0;usage_blits=usage_bad_blit=usage_last_y=usage_max_y=0;
     fw_init();editor.ready=1;editor.revision=1;
     {const unsigned types[6]={14,1,22,3,5,8};unsigned i;
-     for(i=0;i<6;++i){editor.types[i]=types[i];editor.order[i]=i;editor.desired_enabled[i]=1;}}
+     for(i=0;i<FROST_SLOT_COUNT;++i){editor.types[i]=i<6u?types[i]:FROST_EMPTY;editor.order[i]=i;editor.desired_enabled[i]=i<6u;}}
 }
 API void du_ui_report(const uint8_t *p,unsigned n,uint32_t now){usage_now=now;fw_dsp_report(p,n);}
 API void du_ui_draw(uint32_t now){usage_now=now;while(fw_draw(0,0)){};}

@@ -40,7 +40,7 @@ API void line_overload(void){float identity=1.0f;(void)frost_chain_load_ir(&fros
 API void line_unity_gain(void){(void)frost_chain_set(&frost_chain,0,0,1.0f);}
 API unsigned line_drive_ir(unsigned policy)
 {
-    unsigned types[6]={FROST_EMPTY,FROST_EMPTY,FROST_OVERDRIVE,FROST_IR,FROST_EMPTY,FROST_EMPTY};float h=.1f;
+    unsigned types[FROST_SLOT_COUNT];float h=.1f;{unsigned k;for(k=0;k<FROST_SLOT_COUNT;++k)types[k]=k==2u?FROST_OVERDRIVE:k==3u?FROST_IR:FROST_EMPTY;}
     return frost_chain_configure(&frost_chain,types,6) &&
         frost_chain_set(&frost_chain,2,0,20.0f) && frost_chain_set(&frost_chain,2,2,1.44f) &&
         frost_chain_load_ir(&frost_chain,3,&h,1) &&

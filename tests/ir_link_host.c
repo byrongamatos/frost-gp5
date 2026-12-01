@@ -40,7 +40,7 @@ static unsigned ln_starts_seen,ln_lag,ln_deliver=1,ln_ctl_skip,ln_shifted,ln_ms,
 API void ln_init(unsigned two)
 {
     ln_assets_busy=0;
-    unsigned types[6]={FROST_IR,255,255,255,255,255};
+    unsigned types[FROST_SLOT_COUNT];{unsigned k;for(k=0;k<FROST_SLOT_COUNT;++k)types[k]=k?255u:FROST_IR;}
     memset(&frost_chain,0,sizeof frost_chain);memset(&ws,0,sizeof ws);
     if(two)types[1]=FROST_IR;
     frost_chain_init(&frost_chain);
@@ -124,7 +124,7 @@ API unsigned ln_finish_busy(void)
     return frost_irl_host_finishes-before;
 }
 API void ln_commit_alone(unsigned on){frost_chain_commit_alone=on;}
-API int ln_route(const unsigned *types){unsigned order[6]={0,1,2,3,4,5};return frost_chain_request_route(&frost_chain,types,order,6);}
+API int ln_route(const unsigned *types){unsigned order[FROST_SLOT_COUNT],t[FROST_SLOT_COUNT],i;for(i=0;i<FROST_SLOT_COUNT;++i){order[i]=i;t[i]=i<6u?types[i]:255u;}return frost_chain_request_route(&frost_chain,t,order,6);}
 API unsigned ln_type(unsigned i){return frost_chain.slots[i].type;}
 API unsigned ln_remote(void){return frost_ir_remote;}
 API unsigned ln_transition(void){return frost_chain.transition;}

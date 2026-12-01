@@ -197,11 +197,11 @@ int fw_sync_route_reply(const uint8_t *p,unsigned n)
     status=frost_wire_get32(p+12);phase=frost_wire_get32(p+20);position=frost_wire_get32(p+24);
     if((status!=FROST_SLOT_APPLIED && status!=FROST_SLOT_BUSY) || phase>2 || position>=128 ||
        (!phase && position) || ((status==FROST_SLOT_BUSY)!=(phase!=0)) ||
-       frost_wire_get32(p+28)>6 || !frost_wire_get32(p+16))goto invalid;
+       frost_wire_get32(p+28)>FROST_SLOT_COUNT || !frost_wire_get32(p+16))goto invalid;
     if(frost_wire_get32(p+28)!=3)layout=0;
-    for(i=0;i<6;++i){
-        unsigned order=p[38+i];
-        if(order>=6 || (mask&(1u<<order)))goto invalid;
+    for(i=0;i<FROST_SLOT_COUNT;++i){
+        unsigned order=p[32+FROST_SLOT_COUNT+i];
+        if(order>=FROST_SLOT_COUNT || (mask&(1u<<order)))goto invalid;
         mask|=1u<<order;
         if(order!=i || p[32+i]!=frost_default_type(i))layout=0;
     }

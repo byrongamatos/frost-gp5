@@ -29,8 +29,8 @@ static void qa_control(unsigned c,unsigned frame)
         (void)frost_chain_set(&chains[c],slot,p,(event&2u)?d->parameters[p].maximum:d->parameters[p].minimum);
     }
     if(frame==16384u){
-        unsigned i,types[6],order[6];
-        for(i=0;i<6;++i){types[i]=chains[c].slots[i].type;order[i]=5u-i;}
+        unsigned i,types[FROST_SLOT_COUNT],order[FROST_SLOT_COUNT];
+        for(i=0;i<FROST_SLOT_COUNT;++i){types[i]=chains[c].slots[i].type;order[i]=FROST_SLOT_COUNT-1u-i;}
         (void)frost_chain_request_route(&chains[c],types,order,2);
     }
 }

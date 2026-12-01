@@ -4,16 +4,16 @@
 #include "firmware/protocol/ir_wire.h"
 #include "ir_normalize.h"
 /* CAB numbers are controller asset references, not DSP parameters. */
-static uint16_t ir_cabs[6];
+static uint16_t ir_cabs[FROST_SLOT_COUNT];
 typedef struct {
     unsigned state,awaiting,slot,next,count,op,recover,retries,dsp_state;
-    uint32_t crc,record,next_check,epoch,held_crc[6],source_crc,normal_scale;
-    unsigned held_cab[6],types[6],error[6];
+    uint32_t crc,record,next_check,epoch,held_crc[FROST_SLOT_COUNT],source_crc,normal_scale;
+    unsigned held_cab[FROST_SLOT_COUNT],types[FROST_SLOT_COUNT],error[FROST_SLOT_COUNT];
     uint8_t saved[112];unsigned bytes;
 } FrostIrFileClient;
 static FrostIrFileClient ir_file_client;
 static void ir_file_client_init(const FrostEditor *e)
-{unsigned i;FrostIrFileClient *c=&ir_file_client;c->state=c->awaiting=c->next_check=0;c->recover=1;c->retries=0;c->dsp_state=FROST_IR_IDLE;c->epoch=files_epoch;for(i=0;i<6;++i){c->error[i]=0;c->held_cab[i]=65;c->held_crc[i]=0;c->types[i]=e->types[i];}}
+{unsigned i;FrostIrFileClient *c=&ir_file_client;c->state=c->awaiting=c->next_check=0;c->recover=1;c->retries=0;c->dsp_state=FROST_IR_IDLE;c->epoch=files_epoch;for(i=0;i<FROST_SLOT_COUNT;++i){c->error[i]=0;c->held_cab[i]=65;c->held_crc[i]=0;c->types[i]=e->types[i];}}
 /* Virtual transfer record: adjust scale/CRC in RAM, leaving stored IR files
  * and backups intact. Old L1-normalized uploads gain the same calibration. */
 static uint32_t ir_file_word(const FrostIrFileClient *c,unsigned index)
@@ -64,7 +64,7 @@ static unsigned ir_file_next(FrostEditor *e,uint8_t *p,uint32_t now)
     if(!editor_editable(e) || editor_pending(e) || (int32_t)(now-c->next_check)<0)return 0;
     if(c->recover){c->state=1;c->slot=FROST_SLOT_COUNT;c->crc=0;c->next=0;c->record=0;return ir_file_frame(e,FROST_IR_STATUS,0,p);}
     c->next_check=now+200;
-    for(i=0;i<6;++i){
+    for(i=0;i<FROST_SLOT_COUNT;++i){
         if(e->types[i]!=c->types[i]){c->error[i]=0;c->held_cab[i]=65;c->held_crc[i]=0;c->types[i]=e->types[i];ir_cabs[i]=0;}
         if(e->types[i]!=FROST_IR)continue;
         crc=0;r=ir_cabs[i]?store_ir_record(ir_cabs[i]-1u,&crc):0;
