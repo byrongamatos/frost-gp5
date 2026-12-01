@@ -50,6 +50,7 @@ FCMI_FN static FrostFcmWorkspace *setup(FrostFcm *s,const float *p)
         for(k=0;k<sizeof(FcmiModel)/4u;++k)d[k]=a[k];
         fcmi_reset(&w->st,&w->model);w->tone[0]=w->tone[1]=0.0f;w->loaded=idx+1u;w->epoch=frost_fcm_rx.epoch;s->ring->valid=1u;
     }
+    fcmi_set_lite(&w->st,p[6]>=0.5f);
     return w;
 }
 FCMI_FN void frost_fcm_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start)

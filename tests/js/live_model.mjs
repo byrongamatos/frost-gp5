@@ -40,7 +40,7 @@ view.field=(s,i)=>{knobs.push(i);return new Element('input');};
 await view.renderInspector();
 const findText=(e,t)=>e?.textContent===t?e:(e?.children||[]).map(c=>findText(c,t)).find(Boolean);
 assert.ok(findText(view.inspector,'Replace effect'),'the block offers Replace effect');
-assert.deepEqual(knobs,[1,2,3,4,5]); // MODEL is no longer a knob
+assert.deepEqual(knobs,[1,2,3,4,5,6]); // MODEL is no longer a knob; 6 = QUALITY (9-slot work)
 const select=view.inspector.querySelector('[data-p="0"]');
 assert.equal(select.tag,'select');assert.equal(select.children.length,65);
 assert.equal(select.value,1);

@@ -102,7 +102,7 @@ class PresetClientTests(unittest.TestCase):
             a=(ct.c_uint*L.N)(*(list(types)+[255]*(L.N-len(types))));return c.ge_load_estimate(a)
         c.ge_load_estimate_modes.argtypes=[ct.POINTER(ct.c_uint),ct.POINTER(ct.c_uint)]
         def est_modes(chain):
-            t=[b['type'] for b in chain]+[255]*(L.N-len(chain));m=[int(b['params'].get('MODE',1)) if b['type']==19 else 255 for b in chain]+[255]*(L.N-len(chain))
+            t=[b['type'] for b in chain]+[255]*(L.N-len(chain));m=[int(b['params'].get('MODE',1)) if b['type']==19 else int(b['params'].get('QUALITY',0)) if b['type']==33 else 255 for b in chain]+[255]*(L.N-len(chain))
             return c.ge_load_estimate_modes((ct.c_uint*L.N)(*t),(ct.c_uint*L.N)(*m))
         budget=c.ge_load_default()
         self.assertLessEqual(est([30,45,3,20]),budget)
@@ -118,6 +118,12 @@ class PresetClientTests(unittest.TestCase):
         self.assertEqual(est_modes(old),234700);self.assertGreater(est_modes(old),budget)
         old[-1]=dict(type=19,params={'MODE':1});self.assertEqual(est_modes(old),220400);self.assertGreater(est_modes(old),budget)   # HALL: just over
         old[-1]=dict(type=19,params={'MODE':0});self.assertLessEqual(est_modes(old),budget)                                         # ROOM: 218,300 fits
+        # 9-slot work: NAM QUALITY. 2X keeps the table's 78,000; LITE (1x saturation) is costed 42,000.
+        nam=[dict(type=33,params={}),dict(type=3,params={})]
+        self.assertEqual(est_modes(nam),est([33,3]));nam[0]=dict(type=33,params={'QUALITY':1});self.assertEqual(est_modes(nam),est([33,3])-36000)
+        # the agreed live chain: gate, boost, TS, EQ, NAM, IR, chorus, delay, SPACE HALL
+        live=[dict(type=t,params={}) for t in (32,57,9,31,33,3,22,17,19)]
+        two=est_modes(live);live[4]=dict(type=33,params={'QUALITY':1});self.assertEqual(est_modes(live),two-36000)
     def test_space_mode_edit_is_refused_when_the_chain_would_not_fit(self):
         """beta.10: SPACE MODE costs 61-106k cycles (measured while playing). On a
         full chain a costlier MODE is refused with the DSP LIMIT popup and the
@@ -132,6 +138,21 @@ class PresetClientTests(unittest.TestCase):
             self.assertEqual(c.ge_error(),5);self.assertEqual(c.ge_message(),b'DSP LIMIT');self.assertEqual(c.ge_value(4,3),1)
             self.draw();self.assertEqual(c.ge_popup(),2)
             self.assertEqual(c.ge_queue(4,3,0),1);self.settle();self.assertEqual(c.ge_value(4,3),0)   # ROOM: cheaper, accepted
+        finally:c.ge_load_budget(c.ge_load_default())
+    def test_nam_quality_edit_is_refused_when_the_chain_would_not_fit(self):
+        """9-slot work: NAM QUALITY LITE costs about half of 2X. On a full chain
+        going back to 2X is refused with DSP LIMIT and LITE keeps playing; LITE
+        is always accepted."""
+        c=self.lib;c.ge_message.restype=ct.c_char_p
+        try:
+            c.ge_load_budget(10**9)
+            for slot,t in enumerate((57,33,3,17,19)):self.assertEqual(c.ge_type_change(slot,t),1);self.settle()
+            self.assertEqual(c.ge_value(1,6),0)                 # new NAM block: 2X
+            self.assertEqual(c.ge_queue(1,6,1),1);self.settle();self.assertEqual(c.ge_value(1,6),1)
+            c.ge_load_budget(c.ge_load_chain()-36000+5000)     # LITE fits, 2X does not
+            self.assertEqual(c.ge_queue(1,6,0),1);self.settle()
+            self.assertEqual(c.ge_error(),5);self.assertEqual(c.ge_message(),b'DSP LIMIT');self.assertEqual(c.ge_value(1,6),1)
+            c.ge_load_budget(10**9);self.assertEqual(c.ge_queue(1,6,0),1);self.settle();self.assertEqual(c.ge_value(1,6),0)
         finally:c.ge_load_budget(c.ge_load_default())
     def open_bank(self):
         c=self.lib;c.ge_press();c.ge_turn(-1);c.ge_press();self.assertEqual(c.ge_view(),3)

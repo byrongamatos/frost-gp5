@@ -108,14 +108,26 @@ typedef char FrostLoadCostTable[(sizeof frost_load_cost/sizeof frost_load_cost[0
  * (8) 64,375 -> 61,265 and SPRING (20) 56,072 -> 58,711 (slower: code
  * placement, not more work) scaled the same way. Re-measure while playing. */
 static const uint32_t frost_load_rv6_mode[5] FROST_XDATA={53600,55700,70000,89900,91800};
+/* NAM (FCM) by QUALITY 0 = 2X (the table's 78,000), 1 = LITE: saturation at 1x
+ * without the 20-tap anti-alias filters. Emulator 2026-12-01: LITE runs ~17k
+ * fewer instructions per block (overlay code in LARGE, ~2.1 cycles each), so
+ * LITE is costed 78,000 - 36,000 = 42,000 until it is measured on the pedal. */
+static const uint32_t frost_load_fcm_quality[2] FROST_XDATA={78000,42000};
 #define FROST_LOAD_MODE_UNKNOWN 255u
-/* modes[i]: SPACE MODE of slot i (FROST_LOAD_MODE_UNKNOWN = the default cost); may be NULL. */
+/* The parameter whose value changes a block's cost: SPACE MODE (3), NAM QUALITY (6). */
+static inline unsigned frost_load_mode_param(unsigned type)
+{ return type==FROST_RV6?3u:type==FROST_FCM?6u:FROST_LOAD_MODE_UNKNOWN; }
+/* Cost of type at mode (FROST_LOAD_MODE_UNKNOWN or out of range = the table's default). In
+ * dsp-data flash like the estimate: an outlined copy in DSP code flash shifted the boot layout. */
+FROST_XCODE static inline uint32_t frost_load_mode_cost(unsigned type,unsigned mode)
+{ return type==FROST_RV6 && mode<5u?frost_load_rv6_mode[mode]:type==FROST_FCM && mode<2u?frost_load_fcm_quality[mode]:frost_load_cost[type]; }
+/* modes[i]: SPACE MODE / NAM QUALITY of slot i (FROST_LOAD_MODE_UNKNOWN = the default cost); may be NULL. */
 uint32_t frost_load_estimate_modes(const unsigned *types,const unsigned *modes);
 FROST_XCODE uint32_t frost_load_estimate_modes(const unsigned *types,const unsigned *modes)
 {
     unsigned i;uint32_t sum=FROST_LOAD_BASE_CYCLES;
     for(i=0;i<FROST_SLOTS;++i)if(types[i]<FROST_EFFECTS)
-        sum+=types[i]==FROST_RV6 && modes && modes[i]<5u?frost_load_rv6_mode[modes[i]]:frost_load_cost[types[i]];
+        sum+=frost_load_mode_cost(types[i],modes?modes[i]:FROST_LOAD_MODE_UNKNOWN);
     return sum;
 }
 static inline uint32_t frost_load_estimate(const unsigned *types){return frost_load_estimate_modes(types,0);}

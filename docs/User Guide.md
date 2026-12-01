@@ -225,11 +225,12 @@ costs measured for each effect while playing guitar. A chain estimated above
 about 79% of the DSP is refused with **DSP LIMIT**, so it does not overload,
 crackle or mute. The rest is kept for the work around the effects and for
 knob edits: on a fuller chain, turning a knob could make the cabinet IR drop out. The heaviest effects are OCTAVE (about 52% on its own), NAM
-capture (about 32%), the UK-800, CALI and BROWN heads (about 29%) and the
+capture (about 28% at 2X), the UK-800, CALI and BROWN heads (about 29%) and the
 reverbs (REVERB 25%, SPRING 24%). SPACE depends on its MODE: ROOM and HALL
 about 23%, PLATE 29%, MOD 35% and SHIMMER 38%. Changing SPACE to a costlier
 MODE on a full chain is refused with DSP LIMIT and the old mode keeps
-playing. Both refusals appear as a popup for about 2.5 seconds.
+playing. NAM's QUALITY works the same way: LITE costs about 15%, and
+switching back to 2X on a full chain is refused. Both refusals appear as a popup for about 2.5 seconds.
 
 ### Delay and reverb tails
 
@@ -347,6 +348,13 @@ The block labelled **NAM** uses Frost FCM capture models. Frost converts
 supported NAM A2 captures into approximations; it does not run native NAM.
 BASS, MIDDLE and TREBLE adjust the model output by -12 to +12 dB, with
 0 dB neutral. They are saved per preset and do not change the capture file.
+**QUALITY** chooses how the capture is computed. **2X** (default) runs the
+model's saturation at twice the sample rate with anti-alias filters. **LITE**
+runs it at the normal rate without those filters: it costs about half the
+DSP, so a long chain with NAM fits more easily. High notes played with a lot
+of gain can sound slightly harsher in LITE; most playing sounds the same.
+Switching QUALITY makes a short click, so set it before the gig rather than
+while playing. Switching back to 2X on a full chain is refused with DSP LIMIT.
 
 ### Add a capture model
 

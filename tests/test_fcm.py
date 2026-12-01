@@ -49,7 +49,7 @@ class FcmTests(unittest.TestCase):
         for o in range(0,100,chunk):self.assertEqual(self.cmd(F.WRITE,index,crc,o,w[o:o+chunk])['status'],APPLIED)
         return self.cmd(F.COMMIT,index,crc)
     def run_(self,x,p,chunk=64,per_sample=False):
-        a=(ct.c_float*len(x))(*x);b=(ct.c_float*len(x))();pp=(ct.c_float*6)(*p)
+        a=(ct.c_float*len(x))(*x);b=(ct.c_float*len(x))();pp=(ct.c_float*8)(*p)
         if per_sample:self.c.fcm_samples(a,b,len(x),pp)
         else:self.c.fcm_block(a,b,len(x),chunk,pp)
         return list(b)
@@ -122,7 +122,7 @@ class FcmTests(unittest.TestCase):
         self.fresh();c=self.run_(self.x(),[0,3,60],per_sample=True)
         self.assertEqual(a,b);self.assertEqual(a,c)
     def ramp(self,x,p,p0):
-        a=(ct.c_float*len(x))(*x);b=(ct.c_float*len(x))();pp=(ct.c_float*6)(*p);q=(ct.c_float*6)(*p0)
+        a=(ct.c_float*len(x))(*x);b=(ct.c_float*len(x))();pp=(ct.c_float*8)(*p);q=(ct.c_float*8)(*p0)
         self.c.fcm_block_ramp(a,b,len(x),pp,q);return list(b)
     def test_ramp_equals_constant_when_unchanged_and_glides_otherwise(self):
         self.fresh();a=self.run_(self.x(),[0,3,60]);self.fresh();b=self.ramp(self.x(),[0,3,60],[0,3,60])
@@ -137,6 +137,19 @@ class FcmTests(unittest.TestCase):
         self.fresh();self.run_(self.x(512),[0,0,50]);y=self.run_(self.x(),[1,0,50])
         self.assertEqual(self.c.fcm_loaded(),2)
         self.fresh();z=self.run_(self.x(),[1,0,50]);self.assertEqual(y,z)  # switching restarts from clean state
+    def test_quality_lite_is_one_x_and_switching_back_clears_the_oversampling(self):
+        self.send(0,B.pack_record('A',model(drive=12.0)))
+        x=self.x();z=[0.0]*8192
+        self.fresh();two=self.run_(x,[0,3,60,0,0,0,0])
+        self.fresh();lite=self.run_(x,[0,3,60,0,0,0,1])
+        self.assertNotEqual(two,lite);self.assertTrue(all(math.isfinite(v) for v in lite))
+        self.assertLess(max(abs(v) for v in lite),4.0)
+        self.fresh();b=self.run_(x,[0,3,60,0,0,0,1],chunk=37);self.assertEqual(lite,b)
+        # 2X -> LITE (silence) -> 2X plays like staying at 2X: the stale upsampler and
+        # decimator histories from before LITE are not replayed.
+        self.fresh();self.run_(x,[0,3,60]);self.run_(z,[0,3,60]);a=self.run_(x,[0,3,60])
+        self.fresh();self.run_(x,[0,3,60]);self.run_(z,[0,3,60,0,0,0,1]);c=self.run_(x,[0,3,60])
+        self.assertLess(max(abs(u-v) for u,v in zip(a,c)),1e-4)
     def test_tone_controls_are_post_model_and_chunk_independent(self):
         x=self.x(12000)
         self.fresh();flat=self.run_(x,[0,0,50,0,0,0])

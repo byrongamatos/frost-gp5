@@ -23,6 +23,7 @@ static const char *const frost_labels_vb2[]={"LATCH","UNLATCH"};
 static const char *const frost_labels_pickup[]={"SINGLE","HUMBKR"};
 static const char *const frost_labels_ns2[]={"REDUCE","MUTE"};
 static const char *const frost_labels_rotary[]={"SLOW","FAST"};
+static const char *const frost_labels_fcm_quality[]={"2X","LITE"};
 static const char *const frost_labels_drop[]={"1/2 STEP","1 STEP","3/2 STEP","2 STEP","5/2 STEP","3 STEP"};
 #define FROST_KNOB(X,label,initial) X(label,"",0,100,1,initial,1,0u,0)
 #define FROST_SWITCH(X,label,hi,initial,names) X(label,"",0,hi,1,initial,1,FROST_PARAM_STEPPED,names)
@@ -89,7 +90,7 @@ static const char *const frost_labels_fz2[]={"BOOST","I","II"};
 #define FROST_LIB_FZ2(X) FROST_KNOB(X,"GAIN",60),FROST_KNOB(X,"BASS",50),FROST_KNOB(X,"TREBLE",50),FROST_KNOB(X,"LEVEL",50),     FROST_SWITCH(X,"MODE",2,1,frost_labels_fz2)
 #define FROST_LIB_SWELL(X) X("ATTACK","MS",50,3000,10,600,1,0u,0),FROST_KNOB(X,"SENS",50),FROST_KNOB(X,"LEVEL",50)
 #define FROST_LIB_DROP(X) FROST_SWITCH(X,"DROP",5,0,frost_labels_drop),FROST_KNOB(X,"MIX",100)
-#define FROST_LIB_FCM(X) X("MODEL","",0,63,1,0,1,FROST_PARAM_STEPPED,0),X("GAIN","DB",-120,120,5,0,10,0u,0),FROST_KNOB(X,"LEVEL",50),X("BASS","DB",-120,120,5,0,10,0u,0),X("MIDDLE","DB",-120,120,5,0,10,0u,0),X("TREBLE","DB",-120,120,5,0,10,0u,0)
+#define FROST_LIB_FCM(X) X("MODEL","",0,63,1,0,1,FROST_PARAM_STEPPED,0),X("GAIN","DB",-120,120,5,0,10,0u,0),FROST_KNOB(X,"LEVEL",50),X("BASS","DB",-120,120,5,0,10,0u,0),X("MIDDLE","DB",-120,120,5,0,10,0u,0),X("TREBLE","DB",-120,120,5,0,10,0u,0),FROST_SWITCH(X,"QUALITY",1,0,frost_labels_fcm_quality)
 #define FROST_LIB_NS2(X) FROST_KNOB(X,"THRESH",40),FROST_KNOB(X,"DECAY",40),FROST_SWITCH(X,"MODE",1,0,frost_labels_ns2)
 
 
