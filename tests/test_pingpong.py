@@ -38,7 +38,7 @@ class Kernel(unittest.TestCase):
         c=self.c
         self.assertEqual(c.lib_name(PING),b'PING');self.assertEqual(c.lib_category(PING),2);self.assertEqual(c.lib_workspace(PING),2)
         self.assertEqual(c.lib_parameter_count(PING),5)
-        self.assertEqual([c.lib_bound(PING,0,i) for i in range(3)],[20.,400.,300.])   # TIME up to 400 ms
+        self.assertEqual([c.lib_bound(PING,0,i) for i in range(3)],[20.,375.,300.])   # TIME up to 375 ms (two hops in the 750 ms ring)
         self.assertEqual([c.lib_bound(PING,3,i) for i in range(3)],[0.,100.,100.])    # WIDTH full by default
         self.assertEqual([c.lib_bound(PING,4,i) for i in range(3)],[0.,1.,0.])        # TAIL last, OFF
         d=json.loads((ROOT/'web/effects.json').read_text())
@@ -78,7 +78,7 @@ class Kernel(unittest.TestCase):
             for a,b in zip(L,M):self.assertAlmostEqual(a,b,delta=1e-6)
     def test_long_feedback_stays_bounded(self):
         x=[.9*math.sin(2*math.pi*220*i/FS) for i in range(4*FS)]
-        L,R=self.render(x,{0:400,1:100,2:100,3:100},1)
+        L,R=self.render(x,{0:375,1:100,2:100,3:100},1)
         self.assertTrue(all(abs(v)<=8. for v in L+R))
 class ChainStereo(unittest.TestCase):
     @classmethod

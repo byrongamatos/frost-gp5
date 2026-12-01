@@ -179,6 +179,26 @@ Review failures instead of ignoring memory overflows. Keep the stage's
 The playable image contains DSP, DSP-data and controller app sections; it
 does not replace user asset/preset storage.
 
+The chain length is `FROST_SLOT_COUNT` in `engine/metadata.h` (9; a host
+harness can build 6 with `-DFROST_SLOT_COUNT=6u`). It sets the wire and
+storage formats; `tools/slot_layout.py` mirrors them for the tools and tests:
+
+| | Six slots (storage 2) | Nine slots (storage 3) |
+|---|---|---|
+| Preset record | version 1, 264 B, CTL mask byte 27 | version 2: `FP 2 N`, 40 + 36N = 364 B, CTL u16 at 30 |
+| Preset files | `pst-0..pst-3`, 15 records each | `psn-0..psn-5`, 11 records each |
+| Cabinet slots | 63 (`ir-00..ir-20`) | 42 (`ir-00..ir-13`) |
+| Quick-preset frame | 34-B header, up to 274 B | 43-B header, up to 400 B |
+
+Nine-slot firmware upgrades six-slot storage once at boot, before the first
+preset loads (`store_migrate_tick` in `firmware/controller/preset_store.h`):
+it erases `ir-14..ir-20`, rebuilds `psn-*` from the `pst-*` records with blocks
+7–9 empty, then erases `pst-*`; a power cut repeats the unfinished step.
+`tools/frost_store.py` and `web/store.js` convert records the same way
+(`tests/test_nine_slot_storage.py` checks all three against each other).
+The DIGI/TAPE delay line is 750 ms (PING 375 ms per hop) to fit nine slots in
+the DSP's LARGE RAM; stored longer times recall at the limit.
+
 To verify the actual release file through the website flasher simulation:
 
 ```sh

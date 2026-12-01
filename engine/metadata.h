@@ -34,7 +34,7 @@ enum { FROST_GAIN, FROST_GATE, FROST_EQ, FROST_IR, FROST_OVERDRIVE, FROST_DELAY,
  * kernel never sees an intermediate mode. */
 #define FROST_PARAM_STEPPED 1u
 #ifndef FROST_SLOT_COUNT   /* a test harness may build another count, e.g. -DFROST_SLOT_COUNT=9u */
-#define FROST_SLOT_COUNT 6u
+#define FROST_SLOT_COUNT 9u
 #endif
 #define FROST_DELAY_WORKSPACES 1u
 #ifndef FROST_MOD_WORKSPACES

@@ -49,6 +49,15 @@ for (const c of commands) assert.deepEqual(C.fromMessage(C.toMessage(c)), c, JSO
 assert.deepEqual(C.toMessage({ kind: 'param', block: 5, knob: 3, value: 32 }), { channel: 1, type: 1, d1: 66, d2: 32 });
 assert.deepEqual(C.toMessage({ kind: 'scene', blocks: [1, 3, 6] }), { channel: 1, type: 1, d1: 89, d2: 37 });
 assert.deepEqual(C.toMessage({ kind: 'preset', preset: 1 }), { channel: 1, type: 0, d1: 0, d2: 0 });   // PC 0 = preset 01
+// Blocks 7-9 (nine slots): on/off CC 26..28, knobs CC 102..109 / 110..117 / 12..19, scene CC 118.
+for (const c of [{ kind: 'block', block: 9, on: false }, { kind: 'param', block: 7, knob: 1, value: 5 }, { kind: 'param', block: 9, knob: 8, value: 127 },
+  { kind: 'scene', upper: true, blocks: [7, 9] }, { kind: 'scene', upper: true, blocks: [] }]) assert.deepEqual(C.fromMessage(C.toMessage(c)), c, JSON.stringify(c));
+assert.deepEqual([[7, 1], [7, 8], [8, 1], [8, 8], [9, 1], [9, 8], [6, 8]].map(([b, k]) => C.paramCC(b, k)), [102, 109, 110, 117, 12, 19, 79]);
+assert.deepEqual(C.toMessage({ kind: 'block', block: 7, on: true }), { channel: 1, type: 1, d1: 26, d2: 127 });
+assert.deepEqual(C.toMessage({ kind: 'scene', upper: true, blocks: [7, 9] }), { channel: 1, type: 1, d1: 118, d2: 5 });
+for (const x of [{ kind: 'block', block: 8, mode: 'toggle' }, { kind: 'scene', upper: true, blocks: [8] }, { kind: 'param', block: 8, knob: 2, value: 1, value2: 2 }])
+  assert.deepEqual(C.actionOf(C.actionBytes(x)), x, JSON.stringify(x));
+assert.equal(C.recognize(C.quickSetup({ id: 'scene', upper: true, blocks: [7] })).upper, true);
 // The value a control takes, as the firmware computes it; and the MIDI values of the choices.
 assert.equal(C.pedalValue({ min: 0, max: 100, step: 1 }, 32), 25);
 assert.equal(C.pedalValue({ min: 1, max: 500, step: 5 }, 127), 500);

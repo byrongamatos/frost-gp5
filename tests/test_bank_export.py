@@ -14,6 +14,8 @@ from bank_export import request,decode,download_bank,export_bank,whole_crc,bridg
 from preset_bank import load_bank,encode_bank,Capture,header,recall_packets
 from export_bank_midi import frame,unframe,MidiBankLink,export_ports
 import test_preset_read as read_tests
+from test_preset_read import L
+W=L.PRESET_WORDS   # version-1 body: 1071 words for six slots
 
 class BankExportTests(unittest.TestCase):
     @classmethod
@@ -40,14 +42,14 @@ class BankExportTests(unittest.TestCase):
         c=self.lib;calls=c.ge_calls();revision=c.ge_actual_revision();result=download_bank(self.bridge)
         self.assertEqual((result.epoch,result.ram_mask),(1,0));self.assertEqual(len(result.captures),3)
         for p,capture in enumerate(result.captures):
-            self.assertEqual(capture.words,tuple(c.ge_bank_word(p,i) for i in range(1071)));self.assertEqual(capture.source_revision,0)
+            self.assertEqual(capture.words,tuple(c.ge_bank_word(p,i) for i in range(W)));self.assertEqual(capture.source_revision,0)
         self.assertEqual(c.ge_calls(),calls);self.assertEqual(c.ge_actual_revision(),revision);self.assertEqual(c.be_epoch(),1)
         self.assertEqual(whole_crc(result.captures,0),result.crc);self.assertTrue(c.ge_muted())
     def test_ram_saved_entries_override_rom_unsaved_live_edits_are_excluded(self):
         c=self.lib;c.ge_queue_raw(0,0,1250);self.settle();c.ge_ram_save(1);self.settle();self.assertEqual(c.be_epoch(),2)
         c.ge_queue_raw(0,0,1750);self.settle();result=download_bank(self.exchange)
-        self.assertEqual(result.ram_mask,2);self.assertEqual(result.captures[1].words[27],0x3fa00000)
-        self.assertEqual(result.captures[0].words[27],c.ge_bank_word(0,27))
+        self.assertEqual(result.ram_mask,2);self.assertEqual(result.captures[1].words[L.PW_PARAMS],0x3fa00000)
+        self.assertEqual(result.captures[0].words[L.PW_PARAMS],c.ge_bank_word(0,L.PW_PARAMS))
         c.ge_reconnect();self.settle();self.assertEqual(c.be_epoch(),2)
         c.ge_init();self.settle();self.assertEqual((c.be_epoch(),download_bank(self.exchange).ram_mask),(1,0))
     def test_exported_file_recall_restores_saved_targets_through_real_dsp_handler(self):
@@ -90,10 +92,10 @@ class BankExportTests(unittest.TestCase):
         c=self.lib
         for p,status in ((request(1,STATUS)[:-1],2),(request(0,STATUS),4),(request(1,8),5),
                 (request(1,STATUS,entry=0),2),(request(1,INFO,entry=0),7),
-                (request(1,INFO,1,9),6),(request(1,INFO,1,0,1),19),(request(1,READ_WORDS,1,0,1071),19),
+                (request(1,INFO,1,9),6),(request(1,INFO,1,0,1),19),(request(1,READ_WORDS,1,0,W),19),
                 (request(1,READ_NAME,1,0,64),19),(request(1,STATUS,epoch=2),7)):
             r=decode(self.exchange(p));self.assertEqual(r['status'],status);self.assertEqual(r['length'],0);self.assertEqual(r['data'],(0,)*5)
-        p=request(7,READ_WORDS,1,0,1070);r=decode(self.exchange(p))
+        p=request(7,READ_WORDS,1,0,W-1);r=decode(self.exchange(p))
         self.assertEqual(r['length'],1);self.assertEqual(r['data'][1:],(0,)*4);self.assertEqual(self.exchange(p),self.exchange(p))
         storage=(ct.c_uint8*61)();ptr=ct.cast(ct.byref(storage,1),ct.POINTER(ct.c_uint8))
         for i,v in enumerate(p):ptr[i]=v
@@ -192,8 +194,9 @@ class MaximumBankExportTests(unittest.TestCase):
         c=self.lib;c.ge_init();c.ge_pump(15);calls=[]
         def exchange(p):
             calls.append(p);a=(ct.c_uint8*len(p))(*p);r=(ct.c_uint8*60)();c.be_read(a,len(p),r);return bytes(r)
-        result=download_bank(exchange,0xffffffff-3521)
-        self.assertEqual(len(calls),3522);self.assertEqual(result.captures,tuple(self.captures))
-        self.assertEqual(len(encode_bank(result.captures)),70512)
+        n=2+16*(5+(W+4)//5)   # STATUS twice; per entry INFO, four NAME chunks and the words (3522 for six slots)
+        result=download_bank(exchange,0xffffffff-(n-1))
+        self.assertEqual(len(calls),n);self.assertEqual(result.captures,tuple(self.captures))
+        self.assertEqual(len(encode_bank(result.captures)),70512+16*4*(W-1071))
 
 if __name__=='__main__':unittest.main()

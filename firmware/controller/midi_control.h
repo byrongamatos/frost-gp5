@@ -1,9 +1,30 @@
 #ifndef FROST_MIDI_CONTROL_H
 #define FROST_MIDI_CONTROL_H
-/* Blocks reachable by the block-knob CCs 32..79 (8 per block) and the scene CC 89 (one
- * bit per block in a 7-bit value): the first six chain positions. Blocks 7..9 get their
- * own CCs when the chain grows (9-slot plan). */
-#define FROST_MIDI_BLOCKS 6u
+/* Chain positions on channel 1 (docs/Midi Command.md). Blocks 1..6: on/off CC 20..25,
+ * knobs CC 32..79 (8 per block), scene CC 89 (bit per block). Blocks 7..9 (nine-slot
+ * build): on/off CC 26..28, knobs CC 102..109, 110..117 and 12..19, scene CC 118 (bits
+ * 0..2). Each scene CC changes only its own blocks. A six-slot build ignores the second set. */
+#define FROST_MIDI_BLOCKS FROST_SLOT_COUNT
+/* Block-knob CC -> position*8 + parameter, or -1. */
+static int midi_knob(unsigned cc)
+{
+    if(cc>=32u && cc<=79u)return (int)(cc-32u);
+    if(cc>=102u && cc<=117u)return (int)(48u+cc-102u);
+    if(cc>=12u && cc<=19u)return (int)(64u+cc-12u);
+    return -1;
+}
+/* Scene: positions first..first+count-1 from the value's bits; other blocks keep
+ * their state. One mask, one revision. */
+static int midi_scene(unsigned first,unsigned count,unsigned value)
+{
+    unsigned i,mask=0;
+    for(i=0;i<FROST_SLOT_COUNT;++i)if(editor.desired_enabled[i])mask|=1u<<i;
+    for(i=first;i<first+count && i<FROST_MIDI_BLOCKS;++i){
+        unsigned slot=editor.order[i];
+        if(value&(1u<<(i-first)))mask|=1u<<slot;else mask&=~(1u<<slot);
+    }
+    return editor_queue_mask(&editor,mask);
+}
 /* USB-MIDI 1.0 packets, cable 0, channel 1. Called only on the serialized
  * controller loop. No UART IO, allocation or flash writes in this callback.
  * Performance edits use the same coalescing queue as PARA and the website. */
@@ -143,7 +164,7 @@ static unsigned fsw_has(const FrostFsw *s,unsigned g){return s->def[4u*g]!=0u &&
 static unsigned fsw_tap_tempo(const FrostFsw *s){return s->def[0]==1u && s->def[1]==85u;}
 /* CCs that edit the chain or the view: like PARA, they wait while the pedal is busy (a preset load, a settings
  * sync after a bypass...) instead of being lost; fsw_service runs them as soon as it is idle. */
-static unsigned fsw_waits(unsigned kind,unsigned a){return kind==5u || (kind!=2u && (a==86u || a==89u || (a>=20u && a<=25u) || (a>=32u && a<=79u)));}
+static unsigned fsw_waits(unsigned kind,unsigned a){return kind==5u || (kind!=2u && (a==86u || a==89u || a==118u || (a>=20u && a<=28u) || midi_knob(a)>=0));}
 /* kind 5: the CTL group of the preset playing now (foot_release in slot_editor.h does the same for the GP-5's own footswitch). */
 static void fsw_ctl(void)
 {
@@ -164,7 +185,7 @@ static void fsw_fire(FrostFsw *s,unsigned g)       /* g: 0 tap, 1 double, 2 hold
     if(kind==3u){
         if(a==86u)v=view==TUNER?0u:127u;
         else if(a==90u)v=midi_bypass?0u:127u;
-        else if(a>=20u && a<=25u)v=editor.desired_enabled[editor.order[a-20u]]?0u:127u;
+        else if(a>=20u && a<=28u && a-20u<FROST_MIDI_BLOCKS)v=editor.desired_enabled[editor.order[a-20u]]?0u:127u;
         else{s->alt^=(uint8_t)(1u<<g);v=(s->alt>>g)&1u?127u:0u;}
     }else if(kind==4u){s->alt^=(uint8_t)(1u<<g);v=(s->alt>>g)&1u?b:c;}
     else v=b;
@@ -278,7 +299,7 @@ static void midi_service(void)
 }
 void fw_midi_event(const uint8_t *packet)
 {
-    unsigned cin=packet[0],status=packet[1],cc=packet[2],value=packet[3],i;
+    unsigned cin=packet[0],status=packet[1],cc=packet[2],value=packet[3];
     uint32_t now=gp5_ms();
     midi_log_add(packet,now);
     if(cin==0x0fu && status>=0xf8u){midi_clock(status);return;}
@@ -289,7 +310,7 @@ void fw_midi_event(const uint8_t *packet)
     if(cc==80u){if(value<FROST_SLOT_COUNT)midi_expression_slot=value;return;}
     if(cc==81u){if(value<8u)midi_expression_param=value;return;}
     if(cc==11u){(void)midi_parameter(midi_expression_slot,midi_expression_param,value);return;}
-    if(cc>=32u && cc<=79u){(void)midi_parameter((cc-32u)/8u,(cc-32u)%8u,value);return;}
+    {int k=midi_knob(cc);if(k>=0){(void)midi_parameter((unsigned)k/8u,(unsigned)k%8u,value);return;}}
     if(cc==91u){midi_clock_enabled=value>=64u;midi_clock_running=midi_clock_enabled;midi_clock_ticks=0;return;}
     /* Tap tempo settings: volatile overrides, like every MIDI command never saved. */
     if(cc==92u){midi_tap_tempo=value>=64u;if(!midi_tap_tempo)tap_mode=0;++generation;return;}
@@ -305,12 +326,11 @@ void fw_midi_event(const uint8_t *packet)
     }
     if(cc==90u){midi_bypass=value>=64u;global_client.next_check=now;++generation;return;}
     if(!midi_editable())return;
-    if(cc>=20u && cc<=25u){
-        if(editor_queue_enable(&editor,editor.order[cc-20u],value>=64u)){changed=1;++generation;}return;
+    if(cc>=20u && cc<=28u){
+        if(cc-20u<FROST_MIDI_BLOCKS && editor_queue_enable(&editor,editor.order[cc-20u],value>=64u)){changed=1;++generation;}return;
     }
-    if(cc==89u && value<64u){
-        unsigned mask=0;for(i=0;i<FROST_MIDI_BLOCKS;++i)if(value&(1u<<i))mask|=1u<<editor.order[i];
-        if(editor_queue_mask(&editor,mask)){changed=1;++generation;}return;
+    if((cc==89u && value<64u) || (cc==118u && value<8u && FROST_MIDI_BLOCKS>6u)){
+        if(midi_scene(cc==89u?0u:6u,cc==89u?6u:3u,value)){changed=1;++generation;}return;
     }
     if(cc==86u){
         if(value>=64u && view!=TUNER){tuner_home=is_home_view(view)?view:home_view();view=TUNER;tuner_client.have=0;tuner_ref_unlocked=0;}

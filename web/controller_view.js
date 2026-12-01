@@ -158,6 +158,8 @@ export class ControllerView {
     if (!c || !cat || !c.order) return null;
     return cat.effects[c.types[c.order[block - 1]]] || { empty: true };
   }
+  /** Chain positions of the GP-5 (six or nine slots); nine before a pedal reports its chain. */
+  get blockCount() { const c = this.hooks.chain?.(); return c?.types?.length || 9; }
   blockName(block) { const e = this.effect(block); return !e ? `Block ${block}` : e.empty ? `${block} · (empty)` : `${block} · ${e.name}`; }
   control(block, knob) { const e = this.effect(block); return e && !e.empty ? e.params?.[knob - 1] || null : null; }
   valueText(block, knob, v) { const p = this.control(block, knob); return p ? formatValue(p, pedalValue(p, v)) : `MIDI ${v}`; }
@@ -413,7 +415,7 @@ export class ControllerView {
       case 'tuner': return 'TUNER';
       case 'bypass': return 'BYPASS';
       case 'block': return `BLOCK ${c.block}`;
-      case 'scene': return 'SCENE';
+      case 'scene': return c.upper ? 'SCENE 7-9' : 'SCENE';
       case 'param': { const p = this.control(c.block, c.knob); return p ? p.name : `KNOB ${c.knob}`; }
       case 'preset': return `PRESET ${pad2(c.preset)}`;
     }
@@ -432,7 +434,7 @@ export class ControllerView {
       case 'bypass': return ['BYPASS', q.hold ? 'while held' : 'on / off'];
       case 'block': { const e = this.effect(q.block); return [`BLOCK ${q.block}`, e && !e.empty ? e.name : q.hold ? 'while held' : 'on / off']; }
       case 'param': { const p = this.control(q.block, q.knob); return [p ? p.name : `KNOB ${q.knob}`, `${this.valueText(q.block, q.knob, q.value)} / ${this.valueText(q.block, q.knob, q.value2)}`]; }
-      case 'scene': return ['SCENE', q.blocks.length ? q.blocks.join(' ') : 'all off'];
+      case 'scene': return [q.upper ? 'SCENE 7-9' : 'SCENE', q.blocks.length ? q.blocks.join(' ') : 'all off'];
       case 'preset': { const p = this.hooks.presets?.()[q.preset - 1]; return [`PRESET ${pad2(q.preset)}`, p?.name || '', true]; }   // true: the line under it is a preset name
       case 'shortlong': return [this.commandLabel(q.short), `long: ${this.commandLabel(q.long)}`];
     }
@@ -519,7 +521,10 @@ export class ControllerView {
         row.append(labeled(q.hold ? 'While held' : '1st press', this.valueInput(q.block, q.knob, q.value, v => set({ value: v }))));
         row.append(labeled(q.hold ? 'Released' : '2nd press', this.valueInput(q.block, q.knob, q.value2, v => set({ value2: v }))));
       }
-      if (q.id === 'scene') row.append(labeled('Effects that stay on', this.sceneBoxes(q.blocks, v => set({ blocks: v }))));
+      if (q.id === 'scene') {
+        if (this.blockCount > 6) row.append(labeled('Blocks', this.sceneGroup(q.upper, upper => set({ upper, blocks: upper ? [7, 8, 9] : [1, 2, 3, 4, 5, 6] }))));
+        row.append(labeled('Effects that stay on', this.sceneBoxes(q.blocks, q.upper, v => set({ blocks: v }))));
+      }
       if (q.id === 'preset') row.append(labeled('Preset', this.presetSelect(q.preset, v => set({ preset: v }))));
       if (['tuner', 'bypass', 'block', 'param'].includes(q.id)) row.append(labeled('Behaviour', select([['0', 'Alternates at each press'], ['1', 'Only while held']], q.hold ? '1' : '0', v => set({ hold: v === '1' }))));
     }
@@ -594,7 +599,10 @@ export class ControllerView {
     const mode = () => select([['toggle', 'On / off (toggles)'], ['on', 'On'], ['off', 'Off']], x.mode, v => patch({ mode: v }));
     if (x.kind === 'tuner' || x.kind === 'bypass') row.append(mode());
     if (x.kind === 'block') row.append(this.blockSelect(x.block, v => patch({ block: v })), mode());
-    if (x.kind === 'scene') row.append(this.sceneBoxes(x.blocks, v => patch({ blocks: v })));
+    if (x.kind === 'scene') {
+      if (this.blockCount > 6) row.append(this.sceneGroup(x.upper, upper => set({ kind: 'scene', blocks: upper ? [7, 8, 9] : [1, 2, 3, 4, 5, 6], ...(upper ? { upper } : {}) })));
+      row.append(this.sceneBoxes(x.blocks, x.upper, v => patch({ blocks: v })));
+    }
     if (x.kind === 'param') {
       row.append(this.blockSelect(x.block, v => patch({ block: v, knob: 1 })), this.knobSelect(x.block, x.knob, v => patch({ knob: v })), this.valueInput(x.block, x.knob, x.value, v => patch({ value: v })));
       const alt = el('label', 'ctlmini'), box = el('input'); box.type = 'checkbox'; box.checked = x.value2 != null;
@@ -625,7 +633,7 @@ export class ControllerView {
   }
 
   // ---- field widgets ----
-  blockSelect(cur, onchange) { return select([1, 2, 3, 4, 5, 6].map(b => [b, this.blockName(b)]), cur, v => onchange(Number(v))); }
+  blockSelect(cur, onchange) { return select(Array.from({ length: this.blockCount }, (_, k) => [k + 1, this.blockName(k + 1)]), cur, v => onchange(Number(v))); }
   knobSelect(block, cur, onchange) {
     const e = this.effect(block), n = e && !e.empty && e.params ? e.params.length : 8;
     return select(Array.from({ length: n }, (_, k) => [k + 1, e?.params?.[k] ? `${k + 1} · ${e.params[k].name}` : `Control ${k + 1}`]), Math.min(cur, n), v => onchange(Number(v)));
@@ -642,11 +650,13 @@ export class ControllerView {
     range.onchange = () => onchange(Number(range.value));
     box.append(range, out); return box;
   }
-  sceneBoxes(blocks, onchange) {
-    const box = el('span', 'ctlscene');
-    for (let b = 1; b <= 6; b++) {
+  /** A scene reaches blocks 1-6 (CC 89) or blocks 7-9 (CC 118); the other group keeps its state. */
+  sceneGroup(upper, onchange) { return select([['0', '1 to 6'], ['1', '7 to 9']], upper ? '1' : '0', v => onchange(v === '1')); }
+  sceneBoxes(blocks, upper, onchange) {
+    const box = el('span', 'ctlscene'), group = upper ? [7, 8, 9] : [1, 2, 3, 4, 5, 6];
+    for (const b of group) {
       const l = el('label'), c = el('input'); c.type = 'checkbox'; c.checked = blocks.includes(b);
-      c.onchange = () => onchange([1, 2, 3, 4, 5, 6].filter(x => x === b ? c.checked : blocks.includes(x)));
+      c.onchange = () => onchange(group.filter(x => x === b ? c.checked : blocks.includes(x)));
       l.append(c, document.createTextNode(this.blockName(b))); box.append(l);
     }
     return box;

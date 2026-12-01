@@ -15,6 +15,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
 sys.path.insert(0,str(Path(__file__).resolve().parent));import settings_nav
+import frost_layout as L
 
 class QuickPresetTests(unittest.TestCase):
     @classmethod
@@ -39,7 +40,7 @@ class QuickPresetTests(unittest.TestCase):
     def load(self,i):
         self.assertEqual(self.lib.ge_flash_load(i),1);self.assertEqual(self.lib.qp_interval(),0);return self.settle()
     def packet(self):
-        b=(ct.c_uint8*274)();n=self.lib.qp_packet(b);return bytes(b[:n])
+        b=(ct.c_uint8*L.QUICK_MAX)();n=self.lib.qp_packet(b);return bytes(b[:n])
     def send(self,q):
         r=(ct.c_uint8*32)();self.lib.qp_dispatch((ct.c_uint8*len(q))(*q),len(q),r);return struct.unpack_from('<5I',bytes(r),8)
     def test_all_factory_presets_exact_and_no_post_recall_ir_transfer(self):
@@ -104,7 +105,7 @@ class QuickPresetTests(unittest.TestCase):
             c.qp_reset_trace();ticks=self.load(preset)
             self.assertLessEqual(ticks,12)
             self.assertEqual((c.qp_count(0),c.qp_count(2),c.qp_count(3)),(1,0,0))
-            self.assertEqual(self.packet()[20],1<<3)
+            self.assertEqual(self.packet()[L.QUICK_MASK_AT],1<<3)
             self.assertEqual(c.ge_raw(0,0),self.custom_values[preset])
             c.ge_pump(350)  # no delayed coefficient transaction after ready
             self.assertEqual(c.qp_count(3),0)
@@ -210,8 +211,8 @@ class QuickPresetTests(unittest.TestCase):
     def test_retain_mask_cannot_reuse_a_non_ir_slot(self):
         c=self.lib;self.load(0);q=bytearray(self.packet())
         struct.pack_into('<II',q,8,struct.unpack_from('<I',q,8)[0]+100,c.ge_actual_revision())
-        non_ir=next(i for i in range(6) if c.ge_actual_type(i)!=3)
-        q[20]=1<<non_ir;revision=c.ge_actual_revision()
+        non_ir=next(i for i in range(L.N) if c.ge_actual_type(i)!=3)
+        q[L.QUICK_MASK_AT]=1<<non_ir;revision=c.ge_actual_revision()
         self.assertEqual(self.send(q)[1],13)  # BAD_ROUTE
         self.assertEqual(c.ge_actual_revision(),revision)
     def test_receipt_retry_collision_and_status_do_not_restart_fade(self):
@@ -229,7 +230,7 @@ class QuickPresetTests(unittest.TestCase):
     def test_float_escape_retains_signed_zero(self):
         c=self.lib;self.load(0);q=bytearray(self.packet());revision=c.ge_actual_revision()
         struct.pack_into('<I',q,8,struct.unpack_from('<I',q,8)[0]+100);struct.pack_into('<I',q,12,revision)
-        q[34:35]=b'\xfa'+struct.pack('<I',0x80000000);q[2]=len(q)&255;q[3]=len(q)>>8
+        q[L.QUICK_HEADER:L.QUICK_HEADER+1]=b'\xfa'+struct.pack('<I',0x80000000);q[2]=len(q)&255;q[3]=len(q)>>8
         self.assertEqual(self.send(q)[1],15) # ACCEPTED
         c.ge_audio(8);self.assertEqual(struct.pack('<f',c.ge_actual_value(0,0)),struct.pack('<I',0x80000000))
     def test_fast_poll_replies_match_general_handler_and_do_not_mutate(self):
@@ -268,10 +269,10 @@ class QuickPresetTests(unittest.TestCase):
     def test_builtin_resolution_clears_poisoned_unused_assets(self):
         c=self.lib;self.load(1);base=self.packet();token=struct.unpack_from('<I',base,8)[0]+100
         for count in (2,1,0):
-            c.qp_poison_pending_assets();q=bytearray(34)
-            struct.pack_into('<HHIII',q,0,0x7f4d,34+11*count,1,token,c.ge_actual_revision());token+=1
-            q[16]=3;order=sum(i<<(3*i)for i in range(6));q[17:20]=order.to_bytes(3,'little')
-            for slot in range(6):q[22+2*slot]=3 if slot<count else 255;q[23+2*slot]=int(slot<count)
+            c.qp_poison_pending_assets();q=bytearray(L.QUICK_HEADER)
+            struct.pack_into('<HHIII',q,0,0x7f4d,L.QUICK_HEADER+11*count,1,token,c.ge_actual_revision());token+=1
+            q[16]=3;q[L.QUICK_ORDER_AT:L.QUICK_MASK_AT]=L.quick_order(range(L.N))
+            for slot in range(L.N):q[L.QUICK_SLOTS_AT+2*slot]=3 if slot<count else 255;q[L.QUICK_SLOTS_AT+1+2*slot]=int(slot<count)
             q.extend((b'\xfa'+struct.pack('<f',1.6)+bytes([100])+b'\xfa'+struct.pack('<f',20000.0))*count)   # IR: LEVEL, LOW CUT 0, HIGH CUT off
             self.assertEqual(self.send(q)[1],15);self.assertEqual(c.qp_unused_assets_zero(),1)
             c.ge_audio(8)

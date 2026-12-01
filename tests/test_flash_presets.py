@@ -11,6 +11,8 @@ from host import build
 import fcm_bank as B
 import fcm_files as F
 from test_fcm import model
+import frost_layout as L
+PST0=L.PRESET_PREFIX+'0'
 PRESETS,CONFIRM,CHAIN,PARAMS=3,4,0,1
 SAVE_ROW=61
 class FlashPresetTests(unittest.TestCase):
@@ -34,8 +36,8 @@ class FlashPresetTests(unittest.TestCase):
     def open_presets(self):
         c=self.lib;c.ge_press();c.ge_turn(-1);c.ge_press();self.assertEqual(c.ge_view(),PRESETS)
     def chain(self):
-        c=self.lib;return ([c.ge_actual_type(i) for i in range(6)],[c.ge_order(i) for i in range(6)],[c.ge_actual_enabled(i) for i in range(6)],
-                           [round(c.ge_actual_value(i,p),6) for i in range(6) for p in range(3)])
+        c=self.lib;return ([c.ge_actual_type(i) for i in range(L.N)],[c.ge_order(i) for i in range(L.N)],[c.ge_actual_enabled(i) for i in range(L.N)],
+                           [round(c.ge_actual_value(i,p),6) for i in range(L.N) for p in range(3)])
     def test_menu_lists_60_presets_wraps_and_paints(self):
         c=self.lib;self.open_presets();self.assertEqual(c.ge_paint(),0)
         self.assertEqual(c.ge_preset_label(0),b'01 ----');self.assertEqual(c.ge_preset_label(59),b'60 ----')
@@ -73,7 +75,7 @@ class FlashPresetTests(unittest.TestCase):
         c.ge_turn(2);c.ge_press();self.settle()                             # SAVE preset 05
         self.assertEqual(c.ge_capture_error(),0);self.assertEqual(c.ge_store_preset(4),1)
         self.assertEqual(c.ge_preset_label(4),b'05 PRESET 05');self.assertEqual(c.ge_actual_revision(),before+1)  # only the earlier edit
-        r=self.record(4);self.assertEqual(r[:3],b'FP\x01');self.assertEqual(struct.unpack_from('<I',r,260)[0],zlib.crc32(r[:260]))
+        r=self.record(4);n=L.RECORD_BYTES-4;self.assertEqual(r[:3],b'FP'+bytes([1 if L.N==6 else 2]));self.assertEqual(struct.unpack_from('<I',r,n)[0],zlib.crc32(r[:n]))
         c.ge_queue_raw(1,0,2250);self.settle();self.assertNotEqual(self.chain(),saved)
         c.ge_reboot();self.settle();self.assertNotEqual(self.chain(),saved)  # power cycle: defaults again
         self.assertEqual(c.ge_store_preset(4),1)                             # ...but the preset is still stored
@@ -96,7 +98,7 @@ class FlashPresetTests(unittest.TestCase):
         self.assertEqual([c.ge_store_preset(i) for i in (0,1,2,14,15,59)],[1,1,0,1,1,1])
         self.assertEqual(c.ge_preset_label(1),b'02 PRESET 02')
         files=F.Pedal(lambda q:self.host(bytes(q))).files();names=sorted(f['name'] for f in files)
-        self.assertEqual(names,['glb-0','pst-0','pst-1','pst-3'])                    # one copy per group file, no leaks
+        self.assertEqual(names,['glb-0']+[L.PRESET_PREFIX+str(g) for g in sorted({i//L.RECORDS_PER_FILE for i in (0,1,14,15,59)})])   # one copy per group file, no leaks
     def test_pedal_save_waits_after_a_usb_write(self):
         c=self.lib;self.assertEqual(self.host([0x7e,0x07,*struct.pack('<I',0x15f000)])[2],1)
         self.assertEqual(c.ge_flash_save(0),1);self.settle();self.assertEqual(c.ge_capture_error(),1);self.assertEqual(c.ge_store_preset(0),0)
@@ -129,7 +131,7 @@ class FlashPresetTests(unittest.TestCase):
         c.ge_init();self.settle();self.assertEqual(c.ge_flash_save(0),1);self.settle()
         c.ge_queue_raw(1,0,2750);self.settle();c.ge_flash_cut(ops,0);c.ge_flash_save(0);self.settle();c.ge_flash_cut(0,0)   # cut exactly at the old-copy erase
         ped=F.Pedal(lambda q:self.host(bytes(q)))
-        self.assertEqual(len([f for f in ped.files() if f['name']=='pst-0']),2)          # two copies after the cut
+        self.assertEqual(len([f for f in ped.files() if f['name']==PST0]),2)          # two copies after the cut
         c.ge_reboot();self.settle();self.assertEqual(c.ge_flash_save(0),1);self.settle()
-        self.assertEqual(len([f for f in ped.files() if f['name']=='pst-0']),1)          # the next save removes both old ones
+        self.assertEqual(len([f for f in ped.files() if f['name']==PST0]),1)          # the next save removes both old ones
 if __name__=='__main__':unittest.main()

@@ -14,6 +14,7 @@ from host import build
 from preset_bank import Capture,header
 from prepare_gp5 import stage
 import test_preset_read as read_tests
+from test_preset_read import L
 
 class UserBankEditorTests(unittest.TestCase):
     @classmethod
@@ -21,8 +22,8 @@ class UserBankEditorTests(unittest.TestCase):
         cls.captures=[]
         for i in range(16):
             w=read_tests.PresetReadTests.body(None)
-            w[27]=struct.unpack('<I',struct.pack('<f',.5+i*.025))[0]
-            if i==15:w[9:15]=list(reversed(range(6)));w[2]=1
+            w[L.PW_PARAMS]=struct.unpack('<I',struct.pack('<f',.5+i*.025))[0]
+            if i==15:w[L.PW_ORDER:L.PW_ORDER+L.N]=list(reversed(range(L.N)));w[2]=1
             name='USER '+str(i)
             if i==3:name='Long preset name needs safe display truncation'
             if i==4:name='Čist 😀 / "quote"'
@@ -49,14 +50,14 @@ class UserBankEditorTests(unittest.TestCase):
         c=self.lib;c.ge_press();c.ge_turn(-1);c.ge_press();self.assertEqual(c.ge_view(),3)
     def test_maximum_bank_rom_exact_words_no_boot_overwrite_and_bounded_names(self):
         c=self.lib;self.assertEqual(c.ge_bank_count(),16);self.assertEqual(c.ge_actual_revision(),1)
-        self.assertEqual([c.ge_actual_type(i) for i in range(6)],[0,1,2,3,255,255])
+        self.assertEqual([c.ge_actual_type(i) for i in range(L.N)],list(L.slots(0,1,2,3)))
         for i,p in enumerate(self.captures):
             self.assertEqual(c.ge_bank_name(i),p.name.encode('utf-8'))
-            self.assertEqual(tuple(c.ge_bank_word(i,j) for j in range(1071)),p.words)
+            self.assertEqual(tuple(c.ge_bank_word(i,j) for j in range(L.PRESET_WORDS)),p.words)
             self.assertLessEqual(len(c.ge_bank_label(i)),23)
         self.assertTrue(c.ge_bank_label(3).endswith(b'>'))
         self.assertEqual(c.ge_bank_label(4),b'*IST * / *QUOTE*')
-        self.assertEqual(c.ge_client_bytes(),796) # eight-parameter mirrors, dirty masks, edit spacing, atomic enable-mask pending flag and 32i refusal counter
+        self.assertEqual(c.ge_client_bytes(),{6:796,9:1128}[L.N]) # eight-parameter mirrors, dirty masks, edit spacing, atomic enable-mask pending flag and 32i refusal counter
     def test_user_bank_preserves_immutable_retries_for_every_stage(self):
         c=self.lib
         for state in (3,4,5):
@@ -88,7 +89,7 @@ class UserBankEditorTests(unittest.TestCase):
         c=self.lib;c.ge_preset_start(15);self.settle()
         c.ge_queue_raw(0,0,1250);self.settle();self.assertEqual(c.ge_ram_save(15),1);self.settle()
         self.assertEqual(c.ge_ram_valid(15),1);self.assertEqual(c.ge_ram_valid(0),0)
-        self.assertEqual(c.ge_ram_bytes(),70472) # 16 x 1101 words + valid/epoch;self.assertEqual(c.ge_capture_bytes(),4472)
+        self.assertEqual(c.ge_ram_bytes(),16*4*L.PRESET_MAX_WORDS+8) # 16 x 1101 words (six slots) + valid/epoch;self.assertEqual(c.ge_capture_bytes(),4472)
         c.ge_queue_raw(0,0,1500);self.settle();c.ge_preset_start(15);self.settle()
         self.assertEqual(c.ge_actual_value(0,0),1.25);self.assertTrue(c.ge_muted())
 

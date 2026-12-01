@@ -31,7 +31,7 @@ FROST_LARGE_ONLY float frost_ovl_dd3_tap(const FrostDelay *m,float d){return dd3
 static float (*volatile frost_far_dd3_tap)(const FrostDelay *,float)=frost_ovl_dd3_tap;
 #define dd3_tap(m,d) (frost_far_dd3_tap((m),(d)))
 #endif
-/* DD-3-style digital delay: 13..800 ms (manual: 12.5..800 ms, S/M/L ranges
+/* DD-3-style digital delay: 13..750 ms (manual: 12.5..800 ms, S/M/L ranges
  * folded into one ms control), F.BACK up to 0.97, ~7 kHz delay-path
  * bandwidth, direct sound always at unity with E.LEVEL echo level.
  * HOLD freezes the recording and loops the last TIME window (the manual's
@@ -42,7 +42,7 @@ static float (*volatile frost_far_dd3_tap)(const FrostDelay *,float)=frost_ovl_d
 FROST_HOT FROST_NOINLINE FROST_OVL(dd3) float frost_dd3_sample(FrostDD3 *s,float x,const float *p)
 {
     FrostDelay *m=s->ring;float desired=p[2]*44.1f,echo,a=frost_onepole(7000.0f);
-    if(desired>35280.0f)desired=35280.0f;
+    if(desired>33075.0f)desired=33075.0f;
     s->distance=delay_glide(s->distance,desired);
     if(p[3]>0.5f){
         float g;

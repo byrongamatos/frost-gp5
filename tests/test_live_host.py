@@ -6,6 +6,9 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(ROOT/'tests'))
+import frost_layout as L
+N=L.N;REV=3+3*N   # chain reply: types, order, enabled (N each), revision u32, editable, refusal count, reason
 class LiveHostTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -17,15 +20,15 @@ class LiveHostTests(unittest.TestCase):
     def host(self,q):
         a=(ct.c_uint8*len(q))(*q);o=(ct.c_uint8*100)();n=self.c.ge_host(a,len(q),o);return bytes(o[:n]) if n else None
     def chain(self):
-        r=self.host([0x7e,0x18]);self.assertEqual(len(r),28);self.assertEqual(r[2],1)
-        return list(r[3:9]),list(r[9:15]),list(r[15:21]),struct.unpack_from('<I',r,21)[0],r[25]
+        r=self.host([0x7e,0x18]);self.assertEqual(len(r),L.CHAIN_REPLY);self.assertEqual(r[2],1)
+        return list(r[3:3+N]),list(r[3+N:3+2*N]),list(r[3+2*N:3+3*N]),struct.unpack_from('<I',r,REV)[0],r[REV+4]
     def slot(self,s):
         r=self.host([0x7e,0x14,s]);self.assertEqual(len(r),24)
         return dict(type=r[4],enabled=r[5],position=r[6],count=r[7],values=list(struct.unpack_from('<8h',r,8))[:r[7]])
     def test_read_chain_and_slots(self):
         types,order,enabled,rev,editable=self.chain()
-        self.assertEqual(editable,1);self.assertEqual(sorted(order),list(range(6)))
-        for s in range(6):
+        self.assertEqual(editable,1);self.assertEqual(sorted(order),list(range(N)))
+        for s in range(N):
             d=self.slot(s);self.assertEqual(d['type'],types[s])
             if types[s]!=255:self.assertEqual(d['type'],self.c.ge_actual_type(s))
     def test_type_enable_and_parameter_reach_the_dsp(self):
@@ -38,11 +41,11 @@ class LiveHostTests(unittest.TestCase):
         self.assertEqual(self.host([0x7e,0x15,4,1,*struct.pack('<h',999)]),b'\x7e\x15\x01');self.settle()  # clamped to 100
         self.assertEqual(self.slot(4)['values'][1],100)
     def test_chain_reply_reports_dsp_limit_refusals_for_the_website_popup(self):
-        c=self.c;r=self.host([0x7e,0x18]);count=r[26];self.assertEqual(r[27],0)
+        c=self.c;r=self.host([0x7e,0x18]);count=r[REV+5];self.assertEqual(r[REV+6],0)
         try:
             c.ge_load_budget(c.ge_load_chain()+1000)                         # POG (110k) no longer fits
             self.assertEqual(self.host([0x7e,0x17,4,28]),b'\x7e\x17\x01');self.settle()   # queued, then refused
-            r=self.host([0x7e,0x18]);self.assertEqual(r[26],(count+1)&255);self.assertEqual(r[27],2)
+            r=self.host([0x7e,0x18]);self.assertEqual(r[REV+5],(count+1)&255);self.assertEqual(r[REV+6],2)
             self.assertNotEqual(r[3+4],28)                                    # the block stays as it was
         finally:c.ge_load_budget(0xffffffff)
     def test_reorder_moves_blocks_and_keeps_their_settings(self):
@@ -54,9 +57,9 @@ class LiveHostTests(unittest.TestCase):
         new=[order[4]]+[s for s in order if s!=order[4]]                             # position 5 to the front
         self.assertEqual(self.host([0x7e,0x1f,*new]),ok(0x1f));self.settle()
         t2,o2,_,_,_=self.chain();self.assertEqual(o2,new);self.assertEqual(t2,types)
-        self.assertEqual([self.c.ge_actual_order(i) for i in range(6)],new)            # the DSP follows
+        self.assertEqual([self.c.ge_actual_order(i) for i in range(N)],new)            # the DSP follows
         self.assertEqual(self.slot(4)['values'][1],60)                                  # settings stay with the block
-        for bad in ([0,1,2,3,4,4],[0,1,2,3,4,6],[0,1,2,3,4]):
+        for bad in ([*range(N-1),N-2],[*range(N-1),N],list(range(N-1))):
             r=self.host([0x7e,0x1f,*bad]);self.assertTrue(r is None or r[2]==0,bad)
         self.assertEqual(self.chain()[1],new)
     def test_save_live_sound_to_a_named_preset(self):
@@ -89,22 +92,22 @@ class LiveHostTests(unittest.TestCase):
         self.c.ge_busy_reads(50);st=self.save_and_wait(10,b'NEVER');self.c.ge_busy_reads(0)
         self.assertEqual((st[4],st[6],st[7]),(1,2,4));self.assertEqual(self.c.ge_store_preset(10),0)
     def test_bad_requests_are_refused(self):
-        self.assertEqual(self.host([0x7e,0x15,9,0,0,0]),b'\x7e\x15\x00')     # bad slot
+        self.assertEqual(self.host([0x7e,0x15,N,0,0,0]),b'\x7e\x15\x00')     # bad slot
         self.assertEqual(self.host([0x7e,0x17,0,200]),b'\x7e\x17\x00')       # unknown type
         self.assertEqual(self.host([0x7e,0x15,0,40,0,0]),b'\x7e\x15\x00')     # bad parameter
     def test_cabinet_selection_uses_real_asset_client_and_preset_reference(self):
         r=self.host([0x7e,0x19,3]);self.assertEqual(len(r),25);self.assertEqual(r[2:5],bytes([1,3,0]))
         self.assertEqual(r[8:].split(b'\0')[0],b'BUILT IN')
-        self.assertEqual(self.host([0x7e,0x1a,3,63]),b'\x7e\x1a\x01');self.settle()
-        r=self.host([0x7e,0x19,3]);self.assertEqual(r[4],63);self.assertEqual(r[7],0)
+        self.assertEqual(self.host([0x7e,0x1a,3,L.IR_SLOTS]),b'\x7e\x1a\x01');self.settle()
+        r=self.host([0x7e,0x19,3]);self.assertEqual(r[4],L.IR_SLOTS);self.assertEqual(r[7],0)
         self.assertEqual(self.c.ge_flash_save(0),1);self.settle()
         self.assertEqual(self.host([0x7e,0x1a,3,0]),b'\x7e\x1a\x01');self.settle()
         self.assertEqual(self.c.ge_flash_load(0),1);self.settle()
-        self.assertEqual(self.host([0x7e,0x19,3])[4],63)
+        self.assertEqual(self.host([0x7e,0x19,3])[4],L.IR_SLOTS)
     def test_cabinet_rejects_wrong_type_out_of_range_and_busy(self):
         self.assertEqual(self.host([0x7e,0x1a,0,1]),b'\x7e\x1a\x00')
         self.assertEqual(self.host([0x7e,0x19,0]),b'\x7e\x19\x00')
-        self.assertEqual(self.host([0x7e,0x1a,3,64]),b'\x7e\x1a\x00')
+        self.assertEqual(self.host([0x7e,0x1a,3,L.IR_SLOTS+1]),b'\x7e\x1a\x00')
         self.assertEqual(self.host([0x7e,0x1a,3,1]),b'\x7e\x1a\x01')
         self.c.ge_pump(2)
         self.assertEqual(self.host([0x7e,0x1a,3,2]),b'\x7e\x1a\x00')

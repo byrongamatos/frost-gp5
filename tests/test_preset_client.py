@@ -154,7 +154,7 @@ class PresetClientTests(unittest.TestCase):
                 self.assertEqual([c.ge_policy(i) for i in range(6)],[0,1,1,1,0,0])
                 self.assertEqual(c.ge_actual_value(2,0),80)
             self.assertTrue(c.ge_muted());self.assertEqual(c.ge_faults(),0)
-        self.assertEqual(c.ge_preset_bytes(),352 if ct.sizeof(ct.c_void_p)==8 else 344) # lossless quick frame + codec state
+        self.assertEqual(c.ge_preset_bytes(),{6:352,9:480}[L.N]-(8 if ct.sizeof(ct.c_void_p)==4 else 0)) # lossless quick frame + codec state
     def test_bank_words_have_explicit_canonical_unused_fields(self):
         for p in range(3):
             w=self.words(p)

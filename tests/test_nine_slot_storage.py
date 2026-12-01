@@ -21,7 +21,7 @@ def load(name,flags=()):
 class NineSlotStorageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.six=load('storage6');cls.nine=load('storage9',flags=['-DFROST_SLOT_COUNT=9u'])
+        cls.six=load('storage6',flags=['-DFROST_SLOT_COUNT=6u']);cls.nine=load('storage9',flags=['-DFROST_SLOT_COUNT=9u'])
     def settle(self,c,n=400):
         for _ in range(n):
             c.ge_pump(1);c.ge_tick_draw()

@@ -4,7 +4,7 @@
 
 Website: [Frost GP-5 Studio](https://freelender.github.io/frost-gp5/)
 
-Frost provides a six-slot signal chain, amp heads, converted capture models,
+Frost provides a nine-slot signal chain, amp heads, converted capture models,
 cabinet IRs, editable presets, a tuner, and songs/setlist navigation. Once your
 sounds and setlist are saved, the pedal works without the website connected.
 
@@ -188,7 +188,7 @@ return from the chain to the selected home screen after about 15 seconds idle.
 
 ## 3. Build and edit a sound
 
-The signal runs from input through slots 1–6 to output. Empty slots do not
+The signal runs from input through slots 1–9 to output. Empty slots do not
 process the sound. One typical electric-guitar chain is:
 
 **Compressor → Overdrive → Amp head → IR → Delay → Reverb**
@@ -208,10 +208,11 @@ and clicking its name opens preset search.
 
 <p align="center"><img src="../assets/docs/website-live-editor.webp" alt="Editor with preset selector, six-block chain, named NAM dropdown and right-aligned Replace effect button" width="760"><br><sub>Website Editor (local documentation demo with synthetic names)</sub></p>
 
-There are six slots, but processing capacity depends on the effects chosen.
-AMP plus five effects is the design target, not a guarantee for every heavy
-combination. A second amp or unsupported combination can be refused. If a chain
-overloads, simplify it or select a lighter preset.
+There are nine slots, but processing capacity depends on the effects chosen.
+An amp with several lighter effects fits; nine heavy effects together do not,
+and long nine-block chains are still being checked on the pedal. A second amp
+or a chain over the limit is refused. If a chain overloads, simplify it or
+select a lighter preset.
 
 Effects also share a fixed amount of effect memory on the audio processor.
 Most chains fit, but several of the largest effects together (NAM capture,
@@ -257,8 +258,8 @@ stereo effect plays.
   and modulation may follow it and keep the stereo spread. If an amp, drive,
   cab, pitch or dynamics block comes after PING, it plays mono (the stereo
   echoes would skip that block otherwise); move PING after it to get stereo.
-- PING's TIME is the time between echoes, up to 400 ms: each side repeats at
-  twice that.
+- PING's TIME is the time between echoes, up to 375 ms: each side repeats at
+  twice that. (DIGI and TAPE go up to 750 ms; they share the same delay memory.)
 
 ### Read the DSP meter
 
@@ -373,7 +374,8 @@ does not replace an amp head. Place IR after the amp for a typical direct tone.
 - **CAB 00:** the built-in cabinet. Release firmware uses "Cookie Monster"
   from the Jesters Brutal Pack (CC0, credited in THIRD_PARTY_NOTICES.md);
   custom source builds may use a different cabinet or the synthetic diagnostic FIR.
-- **CAB 01–63:** custom cabinets written from the website.
+- **CAB 01–42:** custom cabinets written from the website (nine-slot firmware;
+  the six-slot versions had 01–63).
 - **VOL 80:** default for a newly added IR block; adjust by ear for your chain.
 - **LOW CUT:** removes low end below the set frequency (12 dB/octave),
   10–400 Hz. **0 HZ** is off (the default).
@@ -435,6 +437,20 @@ Frost has **60 editable preset slots**. On first use with empty Frost preset
 storage, slots 01–20 receive factory sounds and 21–60 remain empty. Factory
 sounds use ordinary slots: rename, overwrite or delete them to use all 60 for
 your own sounds. Updating firmware preserves an existing Frost bank.
+
+### Upgrading from six slots
+
+The first start of nine-slot firmware converts the stored presets once, before
+the first preset loads. **Back up everything first** (section 9).
+
+- All 60 presets keep their names, effects, settings and CTL choices; blocks
+  7–9 start empty.
+- Cabinet slots shrink from 63 to 42 to make room. **CAB 43–63 are erased**;
+  a preset that used one plays the built-in cabinet (CAB 00) instead.
+- The longest delay is now 750 ms for DIGI and TAPE and 375 ms for PING. A
+  preset with a longer time plays at that limit.
+- Going back to a six-slot version finds no presets: restore your backup.
+  Presets that use blocks 7–9 cannot move back to six slots.
 
 ### Save the current sound
 
@@ -573,7 +589,8 @@ turn to choose 425–450 Hz, and press to lock again; the usual reference is 440
 
 USB MIDI controllers can recall presets, switch blocks, control parameters
 and expression, tap tempo, open the tuner, change scene masks, bypass globally
-and supply MIDI Clock. Use channel 1 and the mappings in
+and supply MIDI Clock. Blocks 7–9 have their own CC numbers (block on/off
+CC 26–28, a second scene CC 118). Use channel 1 and the mappings in
 [MIDI commands](Midi%20Command.md). A Chocolate Plus uses its USB host port;
 controllers without a host need a computer or compatible MIDI host/router.
 These new functions require physical testing with your controller setup.

@@ -11,6 +11,7 @@ sys.path.insert(0,str(ROOT/'tools'))
 import preset_bank as pb
 from preset_io import validate,save,load,render
 from preset_wire import snapshot_words,WORDS,MAX_WORDS,checksum
+import slot_layout as L
 
 def slots(types):
     return [dict(id=i,type=t,enabled=t!='empty') for i,t in enumerate(types)]
@@ -30,11 +31,11 @@ class LibraryPresetTests(unittest.TestCase):
         p=validate(d,self.folder);w=snapshot_words(p);self.assertEqual((len(w),w[0]),(MAX_WORDS,2))
         f=lambda v:struct.unpack('<I',struct.pack('<f',v))[0]
         self.assertEqual(w[WORDS+3],f(-7.5));self.assertEqual(w[WORDS+4],f(2.)) # GE-7 params 6,7
-        self.assertEqual(w[27+3*1:27+3*1+3][0],f(25.)) # RV-6 E.LEVEL default in the v1 region
+        self.assertEqual(w[L.PW_PARAMS+3*1],f(25.)) # RV-6 E.LEVEL default in the v1 region
         # Explicit older preset values remain valid despite subtler defaults.
         d['slots'][1]['parameters']={'E.LEVEL':35.,'TIME':50.,'MODE':4.}
         old=snapshot_words(validate(d,self.folder))
-        self.assertEqual(old[30:33],[f(35.),f(50.),f(50.)])
+        self.assertEqual(old[L.PW_PARAMS+3:L.PW_PARAMS+6],[f(35.),f(50.),f(50.)])
         for bad in (data(['ts']+['empty']*5,version=1),):
             with self.assertRaises(ValueError):validate(bad,self.folder)
         d2=data(['rv6']+['empty']*5);d2['slots'][0]['parameters']={'MODE':1.5}
@@ -52,10 +53,10 @@ class LibraryPresetTests(unittest.TestCase):
         bank=pb.encode_bank([a,b]);self.assertEqual(pb.decode_bank(bank),(a,b))
         with self.assertRaises(ValueError):pb.decode_bank(bank[:-4])
         h=pb.header([a,b]).decode()
-        self.assertIn('frost_user_words_0[1071]',h);self.assertIn('frost_user_words_1[1101]',h)
-        packets=pb.recall_packets(b,1,1);self.assertEqual(len(packets),1+221+1)
-        self.assertEqual(struct.unpack_from('<I',packets[-1],24)[0],1101)
-        with self.assertRaises(ValueError):pb.Capture('BAD',tuple(modern[:1071]))
+        self.assertIn('frost_user_words_0[%d]'%WORDS,h);self.assertIn('frost_user_words_1[%d]'%MAX_WORDS,h)
+        packets=pb.recall_packets(b,1,1);self.assertEqual(len(packets),1+(MAX_WORDS+4)//5+1)
+        self.assertEqual(struct.unpack_from('<I',packets[-1],24)[0],MAX_WORDS)
+        with self.assertRaises(ValueError):pb.Capture('BAD',tuple(modern[:WORDS]))
         bad=list(modern);bad[0]=1
         with self.assertRaises(ValueError):pb.Capture('BAD',tuple(bad))
     def test_v2_json_renders_offline(self):

@@ -10,6 +10,7 @@ import fcm_bank as B
 import fcm_files as F
 import frost_store as S
 from test_fcm import model
+import frost_layout as L
 class FrostStoreTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,7 +30,7 @@ class FrostStoreTests(unittest.TestCase):
             self.lib.ge_pump(1)
             if self.lib.ge_ready():return
     def test_storage_version_migration_and_models(self):
-        c=self.lib;self.assertEqual(self.pedal.storage(),2)
+        c=self.lib;self.assertEqual(self.pedal.storage(),L.STORAGE)
         self.pedal.add(2,B.pack_record('OLD',model()),say=lambda *_:None)
         self.assertEqual(self.st.migrate(),1);self.assertEqual(c.ge_fcm_label(2),b'02 OLD')
         self.st.amp_put(63,B.pack_record('LAST',model(gain=2.0)));self.assertEqual(self.st.amps(),{2:'OLD',63:'LAST'})

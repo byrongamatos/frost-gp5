@@ -37,7 +37,7 @@ static const char *const frost_labels_drop[]={"1/2 STEP","1 STEP","3/2 STEP","2 
 #define FROST_LIB_DS1(X) FROST_KNOB(X,"DIST",50),FROST_KNOB(X,"TONE",50),FROST_KNOB(X,"LEVEL",50)
 #define FROST_LIB_RAT(X) FROST_KNOB(X,"DIST",50),FROST_KNOB(X,"FILTER",50),FROST_KNOB(X,"VOLUME",50)
 #define FROST_LIB_DISTPLUS(X) FROST_KNOB(X,"DIST",50),FROST_KNOB(X,"OUTPUT",50)
-#define FROST_LIB_DD3(X) FROST_KNOB(X,"E.LEVEL",50),FROST_KNOB(X,"F.BACK",30),X("TIME","MS",13,800,5,320,1,0u,0), \
+#define FROST_LIB_DD3(X) FROST_KNOB(X,"E.LEVEL",50),FROST_KNOB(X,"F.BACK",30),X("TIME","MS",13,750,5,320,1,0u,0), \
     FROST_SWITCH(X,"HOLD",1,0,frost_labels_onoff),FROST_SWITCH(X,"FOOT",1,0,frost_labels_dd3_foot),FROST_SWITCH(X,"TAIL",1,0,frost_labels_onoff)
 #define FROST_LIB_DM2(X) X("RATE","MS",20,300,5,150,1,0u,0),FROST_KNOB(X,"ECHO",50),FROST_KNOB(X,"INTENS",40),FROST_SWITCH(X,"TAIL",1,0,frost_labels_onoff)
 #define FROST_LIB_RV6(X) FROST_KNOB(X,"E.LEVEL",25),FROST_KNOB(X,"TONE",50),FROST_KNOB(X,"TIME",30),FROST_SWITCH(X,"MODE",4,1,frost_labels_rv6),FROST_SWITCH(X,"TAIL",1,0,frost_labels_onoff)
@@ -67,9 +67,9 @@ static const char *const frost_labels_drop[]={"1/2 STEP","1 STEP","3/2 STEP","2 
 #define FROST_BAND12(X,label) X(label,"DB",-120,120,5,0,10,0u,0)
 #define FROST_LIB_CALI_EQ(X) FROST_BAND12(X,"80"),FROST_BAND12(X,"240"),FROST_BAND12(X,"750"),FROST_BAND12(X,"2.2K"), \
     FROST_BAND12(X,"6.6K"),FROST_BAND12(X,"LEVEL")
-/* beta.14: PING stereo ping-pong delay; TIME up to 400 ms (two hops in the
- * 800 ms ring); TAIL last like the other delays (engine/effect.c). */
-#define FROST_LIB_PINGPONG(X) X("TIME","MS",20,400,5,300,1,0u,0),FROST_KNOB(X,"F.BACK",35),FROST_KNOB(X,"E.LEVEL",50), \
+/* beta.14: PING stereo ping-pong delay; TIME up to 375 ms (two hops in the
+ * 750 ms ring); TAIL last like the other delays (engine/effect.c). */
+#define FROST_LIB_PINGPONG(X) X("TIME","MS",20,375,5,300,1,0u,0),FROST_KNOB(X,"F.BACK",35),FROST_KNOB(X,"E.LEVEL",50), \
     FROST_KNOB(X,"WIDTH",100),FROST_SWITCH(X,"TAIL",1,0,frost_labels_onoff)
 /* beta.14: SL-100 three-channel lead head; BRIGHT is part of MODE (CLEAN and
  * CRUNCH only), DEPTH is voiced per channel (8-control limit). */
@@ -108,7 +108,7 @@ static const char *const frost_labels_acoustic[]={"STANDARD","JUMBO","PIEZO","EN
 #define FROST_LIB_AUTOWAH(X) FROST_KNOB(X,"SENS",50),FROST_KNOB(X,"MANUAL",25),X("DECAY","MS",10,1000,10,250,1,0u,0),FROST_SWITCH(X,"MODE",4,0,frost_labels_aw3),FROST_SWITCH(X,"VOWEL 1",4,0,frost_labels_vowels),FROST_SWITCH(X,"VOWEL 2",4,3,frost_labels_vowels),FROST_RATE(X,"RATE",25,500,100),FROST_KNOB(X,"MIX",100)
 #define FROST_LIB_TREBLE_BOOST(X) FROST_KNOB(X,"BOOST",60),FROST_KNOB(X,"RANGE",80),FROST_KNOB(X,"LEVEL",50)
 #define FROST_LIB_FOXX(X) FROST_RATE(X,"SPEED",5,800,40),FROST_KNOB(X,"DEPTH",65),FROST_KNOB(X,"REGEN",20),FROST_SWITCH(X,"STAGES",1,1,frost_labels_foxx),FROST_KNOB(X,"MANUAL",50),FROST_SWITCH(X,"MODE",1,0,frost_labels_phase_mode),FROST_KNOB(X,"MIX",100)
-#define FROST_LIB_TAPE(X) X("TIME","MS",20,800,5,350,1,0u,0),FROST_KNOB(X,"REPEAT",40),FROST_KNOB(X,"MIX",30),FROST_KNOB(X,"WOW",35),FROST_KNOB(X,"AGE",40),FROST_KNOB(X,"DRIVE",30),FROST_SWITCH(X,"TAIL",1,0,frost_labels_onoff)
+#define FROST_LIB_TAPE(X) X("TIME","MS",20,750,5,350,1,0u,0),FROST_KNOB(X,"REPEAT",40),FROST_KNOB(X,"MIX",30),FROST_KNOB(X,"WOW",35),FROST_KNOB(X,"AGE",40),FROST_KNOB(X,"DRIVE",30),FROST_SWITCH(X,"TAIL",1,0,frost_labels_onoff)
 #define FROST_LIB_VINTAGE_FUZZ(X) FROST_KNOB(X,"FUZZ",65),FROST_KNOB(X,"VOL",50),FROST_KNOB(X,"BIAS",50)
 #define FROST_LIB_ACOUSTIC(X) FROST_KNOB(X,"BODY",50),FROST_KNOB(X,"TOP",60),FROST_SWITCH(X,"MODE",3,0,frost_labels_acoustic),FROST_KNOB(X,"MIX",100),FROST_KNOB(X,"LEVEL",50)
 #define FROST_AMP_CONTROLS(X,detail,gain,master,level) FROST_KNOB(X,"GAIN",gain),FROST_KNOB(X,"BASS",50),FROST_KNOB(X,"MID",50),FROST_KNOB(X,"TREBLE",50),FROST_KNOB(X,detail,50),FROST_KNOB(X,"MASTER",master),FROST_KNOB(X,"LEVEL",level)

@@ -7,13 +7,16 @@
 #define FROST_DELAY_SAMPLES 22052u
 /* 31b: the ring holds 16-bit words. The generic delay and DM-2 store IEEE
  * binary16 (full rate, 11-bit significand, relative error <= 2^-12, about
- * -72 dB, wet path only); DD-3 keeps its fixed-point int16 at 800 ms
- * (35,280 samples, plus the interpolation neighbour). 88,220 -> 70,812 B.
+ * -72 dB, wet path only); DD-3 keeps its fixed-point int16 at 750 ms
+ * (33,075 samples, plus the interpolation neighbour; 800 ms until the nine-slot
+ * build needed the memory). 88,220 -> 70,812 -> 66,716 B.
  * One delay-class instance owns the object at a time. */
-#define FROST_DELAY_PCM 35284u
+#define FROST_DELAY_PCM 33079u
 /* Storage words (>= PCM); the spare tail keeps the target's field offsets in
- * the encoding class of the original layout (boot-adjacent code size). */
-#define FROST_DELAY_WORDS 35400u
+ * the encoding class of the original layout (boot-adjacent code size): position
+ * sits at 0x10490 = (0x41 << 10) + 0x90, like 0x11490 = (0x45 << 10) + 0x90 before.
+ * Any other count moves the boot region. */
+#define FROST_DELAY_WORDS 33352u
 typedef struct {
     union { uint16_t half[FROST_DELAY_SAMPLES]; int16_t pcm[FROST_DELAY_WORDS]; } line;
     unsigned position,valid;

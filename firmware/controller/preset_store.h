@@ -118,7 +118,8 @@ static void store_preset_name(unsigned i,char out[17])
     out[k]=0;
 }
 /* Record (either version) -> compact body (version 3). Unknown effect types
- * become EMPTY; missing parameters take the effect's defaults; extra stored
+ * become EMPTY; missing parameters take the effect's defaults, values outside
+ * the range its nearest limit (a range that shrank); extra stored
  * parameters are ignored; slots the record does not have are EMPTY (a six-slot
  * record in a nine-slot chain). Returns 1 if the record is usable. */
 static int store_record_to_words(const uint8_t *rec,uint32_t *w)
@@ -134,7 +135,8 @@ static int store_record_to_words(const uint8_t *rec,uint32_t *w)
         w[FROST_PW_ENABLED+i]=type==FROST_EMPTY?0:s[1]&1u;w[FROST_PW_BYPASS+i]=s[2]>1u?0:s[2];
         for(j=0;d && j<d->count && j<FROST_PARAMETERS;++j){
             v.u=j<s[3]?frost_wire_get32(s+4+4*j):0;
-            if(j>=s[3] || !(v.f>=d->dsp[j].minimum && v.f<=d->dsp[j].maximum))v.f=d->dsp[j].initial;
+            if(j>=s[3] || v.f!=v.f)v.f=d->dsp[j].initial;   /* out of range: the nearest limit (800 ms DIGI saved before 750) */
+            else if(v.f<d->dsp[j].minimum)v.f=d->dsp[j].minimum;else if(v.f>d->dsp[j].maximum)v.f=d->dsp[j].maximum;
             if(j<3)w[FROST_PW_PARAMS+3*i+j]=v.u;else w[FROST_PW_IR+5*i+(j-3)]=v.u;
         }
     }

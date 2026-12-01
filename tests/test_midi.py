@@ -6,7 +6,7 @@ import subprocess
 import shutil
 import unittest
 import test_live_host as live_tests
-from test_live_host import ROOT
+from test_live_host import ROOT,N
 from host import build
 
 class MidiTests(live_tests.LiveHostTests):
@@ -18,7 +18,7 @@ class MidiTests(live_tests.LiveHostTests):
     def pc(self, preset): self.c.ge_midi(12, 0xc0, preset, 0)
     def test_all_effect_parameters_reach_dsp_at_both_midi_endpoints(self):
         c=self.c;c.ge_to_dsp.argtypes=[ct.c_uint,ct.c_uint,ct.c_int];c.ge_to_dsp.restype=ct.c_float
-        for slot in range(6):
+        for slot in range(N):
             self.assertEqual(self.host([0x7e,0x17,slot,255])[2],1);self.settle(60)
         for effect in range(52):
             self.assertEqual(self.host([0x7e,0x17,0,effect])[2],1);self.settle(60)
@@ -107,14 +107,14 @@ class MidiTests(live_tests.LiveHostTests):
         self.fsw_wait(2001);self.settle(40);self.assertEqual(c.ge_enabled(0),0)
     def test_footswitch_switches_the_preset_ctl_effects(self):
         c=self.c;CTL=(5,0,0,0)
-        before=[c.ge_enabled(i) for i in range(6)]
+        before=[c.ge_enabled(i) for i in range(N)]
         c.ge_set_ctl_mask(0b000011)                                                    # this preset's CTL: slots 0 and 1
         self.fsw_press(0,tap=CTL);self.fsw_release(0);self.settle(40)
-        self.assertEqual([c.ge_enabled(i) for i in range(6)],[v^(i in (0,1)) for i,v in enumerate(before)])
+        self.assertEqual([c.ge_enabled(i) for i in range(N)],[v^(i in (0,1)) for i,v in enumerate(before)])
         self.fsw_press(0);self.fsw_release(0);self.settle(40)
-        self.assertEqual([c.ge_enabled(i) for i in range(6)],before)
+        self.assertEqual([c.ge_enabled(i) for i in range(N)],before)
         c.ge_set_ctl_mask(0);self.fsw_press(0);self.fsw_release(0);self.settle(40)     # a preset without CTL effects: nothing
-        self.assertEqual([c.ge_enabled(i) for i in range(6)],before)
+        self.assertEqual([c.ge_enabled(i) for i in range(N)],before)
     # Two neighbours pressed together: the pair's action rides on the left footswitch (A+B on A).
     def test_footswitch_pair_runs_instead_of_both(self):
         c=self.c;TUNER=14;BYPASS=(3,90,0,0);VOL=(1,7,100,0);TUNER_TOGGLE=(3,86,0,0)
@@ -248,13 +248,37 @@ class MidiTests(live_tests.LiveHostTests):
         self.settle();self.assertEqual(self.slot(0),before)
         self.assertEqual(self.host([0x7e,0x1e]),b'\x7e\x1e\x01FROST_FW:0.1.2\x00')
     def test_scene_is_one_revision_and_replays_after_lost_reply(self):
-        before=self.chain()[3]
-        expected=[int(t!=255 and bool(21&(1<<s))) for s,t in enumerate(self.chain()[0])]
+        before=self.chain()[3];enabled=self.chain()[2]
+        expected=[int(t!=255 and bool(21&(1<<s))) if s<6 else enabled[s] for s,t in enumerate(self.chain()[0])]   # CC 89: blocks 1..6 only
         self.c.ge_drop(1,1);self.cc(89,21);self.settle()
         self.assertEqual(self.chain()[3],before+1)
         self.assertEqual(self.chain()[2],expected)
-        self.assertEqual([self.c.ge_actual_enabled(s) for s in range(6)],expected)
+        self.assertEqual([self.c.ge_actual_enabled(s) for s in range(N)],expected)
         before=self.chain();self.cc(89,64);self.settle();self.assertEqual(self.chain(),before)
+    def test_blocks_7_to_9_have_their_own_ccs(self):
+        """Nine slots: on/off CC 26..28, knobs CC 102..109 / 110..117 / 12..19, scene CC 118;
+        the six-block CCs leave them alone."""
+        if N<9:
+            before=self.chain()
+            for cc,v in ((26,0),(102,127),(12,127),(118,0)):self.cc(cc,v)
+            self.settle();self.assertEqual(self.chain(),before);return
+        GATE,BOOST,DROP=1,57,34
+        for slot,t in ((6,GATE),(7,BOOST),(8,DROP)):
+            self.assertEqual(self.host([0x7e,0x17,slot,t])[2],1);self.settle(60)
+            self.assertEqual(self.host([0x7e,0x16,slot,1])[2],1);self.settle(60)
+        self.cc(26,0);self.settle();self.assertEqual(self.c.ge_actual_enabled(6),0)
+        self.cc(26,127);self.settle();self.assertEqual(self.c.ge_actual_enabled(6),1)
+        self.cc(28,0);self.settle();self.assertEqual(self.c.ge_actual_enabled(8),0)
+        for cc,slot,param in ((110,7,0),(111,7,1),(12,8,0),(13,8,1)):
+            for midi,field in ((0,0),(127,1)):
+                self.cc(cc,midi);self.settle(40)
+                self.assertEqual(self.slot(slot)['values'][param],self.c.ge_human_meta(self.c.ge_actual_type(slot),param,field),(cc,midi))
+        early=[self.c.ge_actual_enabled(s) for s in range(6)]
+        self.cc(118,0b101);self.settle()                                               # blocks 7 and 9 on, 8 off
+        self.assertEqual([self.c.ge_actual_enabled(s) for s in range(N)],early+[1,0,1])
+        self.cc(89,0);self.settle()                                                    # blocks 1..6 off, 7..9 kept
+        self.assertEqual([self.c.ge_actual_enabled(s) for s in range(N)],[0]*6+[1,0,1])
+        before=self.chain();self.cc(118,8);self.settle();self.assertEqual(self.chain(),before)   # out of range
     def test_program_change_mailbox_website_recall_and_navigation_write_flash_once_settled(self):
         """Quick switching never writes flash (a write pauses the IR link); beta.11:
         the preset you stop on is written once after 2 s and is the boot preset."""

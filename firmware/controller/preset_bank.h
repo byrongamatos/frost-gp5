@@ -14,7 +14,7 @@
 #define FROST_BANK_NOTE "IR DATA / NO SAVE"
 static const char *frost_bank_name(unsigned i){return frost_user_presets[i].name;}
 static uint32_t frost_bank_word(unsigned i,unsigned word)
-{const uint32_t *w=frost_user_presets[i].words;return word<(w[0]==2u?1101u:1071u)?w[word]:0;}
+{const uint32_t *w=frost_user_presets[i].words;return word<(w[0]==2u?FROST_PRESET_MAX_WORDS:FROST_PRESET_WORDS)?w[word]:0;}
 #else
 #include "test_bank.h"
 #define FROST_BANK_COUNT FROST_TEST_PRESETS

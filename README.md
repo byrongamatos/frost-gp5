@@ -18,7 +18,7 @@ with the pedal's controls or use the companion website to edit effects,
 manage models and cabinets, and organize songs for performance.
 
 <table><tr>
-<td align="center"><img src="assets/docs/pedal-chain.png" alt="Chain view" width="260"><br><sub>Chain: six blocks, input to output</sub></td>
+<td align="center"><img src="assets/docs/pedal-chain.png" alt="Chain view" width="260"><br><sub>Chain view, input to output</sub></td>
 <td align="center"><img src="assets/docs/pedal-stomp.png" alt="Stomp view" width="260"><br><sub>Stomp: one block, large</sub></td>
 <td align="center"><img src="assets/docs/pedal-setlist-home.png" alt="Setlist view" width="260"><br><sub>Setlist: songs and parts on stage</sub></td>
 </tr></table>
@@ -28,13 +28,13 @@ in GLOBAL SETTINGS → SYSTEM → VERSION; release notes come with each release.
 
 ## Features
 
-- **Six-slot signal chain:** select effects, adjust parameters, change their
+- **Nine-slot signal chain:** select effects, adjust parameters, change their
   order and bypass individual blocks.
 - **66 effect and amp types:** drives, distortion, dynamics, EQ, modulation,
   delay, reverb, pitch effects, acoustic simulation and eight amp-head voices.
 - **Capture models:** convert supported NAM A2 captures into Frost FCM models
   and manage up to 64 model positions through the website.
-- **Cabinet IRs:** a built-in cabinet plus 63 custom cabinet positions.
+- **Cabinet IRs:** a built-in cabinet plus 42 custom cabinet positions.
 - **60 editable presets:** 20 factory sounds on first use and space for your
   own sounds. Existing Frost presets survive firmware updates.
 - **Four home screens:** Chain, Stomp, Preset and Setlist.

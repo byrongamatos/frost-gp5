@@ -13,7 +13,7 @@ FROST_NOINLINE FROST_OVL(tape) float frost_tape_sample(FrostTape *s,float x,cons
     diff=desired-s->distance;s->distance+=frost_clampf(diff*(1.0f/1024.0f),-2.0f,2.0f);
     s->phase=frost_phase_advance(s->phase,0.7f);s->flutter=frost_phase_advance(s->flutter,6.3f);
     read=s->distance+0.01f*p[3]*(10.0f*frost_sin01(s->phase)+1.5f*frost_sin01(s->flutter));
-    read=frost_clampf(read,2.0f,35280.0f);d=(unsigned)read;echo=0.0f;
+    read=frost_clampf(read,2.0f,33075.0f);d=(unsigned)read;echo=0.0f;
     if(d<=m->valid){float older;
         i=m->position>=d?m->position-d:m->position+FROST_DELAY_PCM-d;j=i?i-1u:FROST_DELAY_PCM-1u;
         echo=frost_unpcm16(m->line.pcm[i]);older=d+1u<=m->valid?frost_unpcm16(m->line.pcm[j]):0.0f;

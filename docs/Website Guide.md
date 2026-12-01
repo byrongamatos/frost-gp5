@@ -93,7 +93,7 @@ a list of every stored preset with a search box (name or number); one click
 loads a preset, and ↑/↓, Enter and Esc work from the keyboard. Like **Load**,
 the arrows and the list ask first when you have unsaved changes from this page.
 
-The chain strip shows the six slots in input-to-output order. Click a block
+The chain strip shows the pedal's blocks (nine; six with older firmware) in input-to-output order. Click a block
 to select it; the inspector below shows its controls. Left/right keyboard
 arrows also move the selection between blocks.
 
@@ -139,8 +139,8 @@ import form for this block.
 
 ### Cabinet selector
 
-An IR block has an additional **CAB** selector. CAB 00 is built in; 01–63
-refer to imported cabinets. The status explains whether the cabinet is loading,
+An IR block has an additional **CAB** selector. CAB 00 is built in; 01–42
+(01–63 with six-slot firmware) refer to imported cabinets. The status explains whether the cabinet is loading,
 missing or globally bypassed. An empty/missing custom cabinet uses the built-in
 fallback. Uploading a cabinet does not select it automatically.
 Choose **Add a cabinet…** in the CAB dropdown to import one for this block.
@@ -238,7 +238,7 @@ uses the default rather than restoring the deleted capture.
 1. Open **NAMs & IRs → Cabinet IRs → Add cabinet**, then drop a cabinet
    `.wav` into the import box.
 2. Read the parsed-file information, enter a name (up to 15 characters) and
-   choose **CAB 01–63**.
+   choose **CAB 01–42** (01–63 with six-slot firmware).
 3. Click **Write to pedal**, confirm any replacement and wait.
 4. Choose **Use in this block** when offered, or select an IR block in the
    Editor and choose that CAB number. Enable
@@ -284,7 +284,7 @@ The built-in MODEL 00 and CAB 00 are not included.
 To **import** a preset file, choose the destination in **Import into**, then
 **Import preset** and the file. Importing to a used number replaces that preset
 after confirmation. When the file contains AMP models or cabinets, the same
-window asks where to store each one, with a list of MODEL or CAB 01–63 that
+window asks where to store each one, with a list of MODEL 01–63 or CAB 01–42 that
 shows what each number holds now:
 
 - **already here:** this number holds the identical file. It is not written

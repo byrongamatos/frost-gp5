@@ -9,8 +9,8 @@
  * odd echoes (T, 3T, 5T ... at 1, F^2, F^4 ...: left); reading it at 2T and
  * scaling by F gives the even echoes (2T, 4T ... at F, F^3 ...: right). So each
  * echo is F times the one before and they alternate sides, with a single
- * write and two reads per sample and no second line (the 800 ms ring holds
- * two hops, so TIME goes up to 400 ms). Repeats pass a ~7 kHz one-pole per
+ * write and two reads per sample and no second line (the 750 ms ring holds
+ * two hops, so TIME goes up to 375 ms). Repeats pass a ~7 kHz one-pole per
  * hop, like DIGI's delay path; F.BACK up to 0.97, E.LEVEL echo level, direct
  * sound always at unity.
  *

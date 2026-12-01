@@ -48,7 +48,7 @@ class PresetTransferTests(unittest.TestCase):
         a=(ct.c_uint8*len(p))(*p);self.lib.protocol_send(0x7f40,a,len(p))
         return self.lib.protocol_reply(12)
     def test_full_transfer_keeps_live_state_until_silent_commit(self):
-        c=self.lib;self.assertEqual(len(self.words),WORDS);self.assertEqual(c.transfer_bytes(),356)
+        c=self.lib;self.assertEqual(len(self.words),WORDS);self.assertEqual(c.transfer_bytes(),{6:356,9:480}[L.N])
         self.upload();self.assertEqual(c.protocol_revision(),1)
         self.assertEqual([c.transfer_type(i) for i in range(L.N)],list(L.slots(0,1,2,3)))
         packet=self.packet(COMMIT,index=WORDS,data=[self.crc]);r=self.send(packet)

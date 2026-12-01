@@ -28,7 +28,9 @@ static unsigned line_load_taps(unsigned taps)
 API void line_route_bad(unsigned bad){if(bad)(void)line_load_taps(272);} /* 31a: >256 (FFT limit) */
 API unsigned line_ir_taps(unsigned taps){return line_load_taps(taps);}
 API unsigned line_route(unsigned variant)
-{unsigned types[FROST_SLOTS]={FROST_GAIN,FROST_GATE,FROST_EQ,FROST_IR,FROST_EMPTY,FROST_EMPTY},order[FROST_SLOTS]={0,1,2,3,4,5},pre=3;
+{unsigned types[FROST_SLOTS],order[FROST_SLOTS],pre=3,k;
+ for(k=0;k<FROST_SLOTS;++k){types[k]=FROST_EMPTY;order[k]=k;}
+ types[0]=FROST_GAIN;types[1]=FROST_GATE;types[2]=FROST_EQ;types[3]=FROST_IR;
  if(variant==1){types[0]=FROST_OVERDRIVE;types[4]=FROST_DELAY;types[5]=FROST_REVERB;}
  if(variant==2){types[4]=FROST_CHORUS;order[0]=1;order[1]=0;pre=6;}
  return (unsigned)frost_chain_request_route(&frost_chain,types,order,pre);}

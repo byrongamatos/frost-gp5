@@ -8,6 +8,9 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
 import slot_load_meter as meter
+sys.path.insert(0,str(ROOT/'tests'))
+import frost_layout as L
+WORDS='<HH%dI'%L.SLOT_LOAD_WORDS
 
 class SlotLoadTests(unittest.TestCase):
     @classmethod
@@ -31,9 +34,9 @@ class SlotLoadTests(unittest.TestCase):
         self.c.slot_guarded(1);self.block()
         for _ in range(254):self.block() # skipped chain (e.g. latch) has no slot measurements
         d=self.read()
-        self.assertEqual((d['profiled_blocks'],d['fallback_blocks'],d['slot_mask']),(1,1,63))
-        self.assertEqual(d['slot_max_cycles'],[100]*6)
-        self.assertEqual(d['slot_types'],[0,1,2,3,255,255])
+        self.assertEqual((d['profiled_blocks'],d['fallback_blocks'],d['slot_mask']),(1,1,(1<<L.N)-1))
+        self.assertEqual(d['slot_max_cycles'],[100]*L.N)
+        self.assertEqual(d['slot_types'],list(L.slots(0,1,2,3)))
     def test_maxima_reset_ring_rollover_mixed_types_and_load_alignment(self):
         import load_meter
         for w in range(18):
@@ -61,12 +64,12 @@ class SlotLoadTests(unittest.TestCase):
         for offset,value in ((4,2),(8,0),(12,16)):
             p=bytearray(good);struct.pack_into('<I',p,offset,value);bads.append(p)
         for p in bads:
-            words=struct.unpack('<HH20I',self.exchange(p))
+            words=struct.unpack(WORDS,self.exchange(p))
             self.assertNotEqual(words[4],0);self.assertFalse(any(words[5:]))
-        expected=self.exchange(good);buf=(ct.c_uint8*86)(*[0xcc]*86)
+        n=L.SLOT_LOAD_BYTES;expected=self.exchange(good);buf=(ct.c_uint8*(n+2))(*[0xcc]*(n+2))
         for i,b in enumerate(good):buf[i+1]=b
         self.c.slot_inplace(ct.cast(ct.byref(buf,1),ct.POINTER(ct.c_uint8)),16)
-        self.assertEqual(bytes(buf[1:85]),expected);self.assertEqual((buf[0],buf[85]),(0xcc,0xcc))
+        self.assertEqual(bytes(buf[1:n+1]),expected);self.assertEqual((buf[0],buf[n+1]),(0xcc,0xcc))
         self.assertEqual(before,tuple(getattr(self.c,f)() for f in ('protocol_revision','protocol_commands','protocol_rejected')))
     def test_decoder_rejects_corrupt_replies(self):
         for args in ((-1,1),(16,1),(True,1),(0,0),(0,True)):
@@ -74,6 +77,6 @@ class SlotLoadTests(unittest.TestCase):
         for _ in range(256):self.block()
         good=self.exchange(meter.request(0,7))
         for pos,value in ((0,0),(1,48),(2,2),(3,8),(4,1),(5,0),(6,255),(7,257),(9,64),(10,1)):
-            words=list(struct.unpack('<HH20I',good));words[pos]=value
-            with self.assertRaises(ValueError):meter.decode(struct.pack('<HH20I',*words),0,7)
+            words=list(struct.unpack(WORDS,good));words[pos]=value
+            with self.assertRaises(ValueError):meter.decode(struct.pack(WORDS,*words),0,7)
         with self.assertRaises(ValueError):meter.decode(good[:-1],0,7)

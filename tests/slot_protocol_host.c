@@ -3,7 +3,7 @@
 static uint32_t GP5_CYCLES_LAST,GP5_CYCLES_WORST,GP5_LATE_BLOCKS;
 #define GP5_BLOCK 64u
 #define GP5_FULL_SCALE 2147483648.0f
-static uint8_t response[84];static unsigned response_bytes,reply_count;
+static uint8_t response[128];static unsigned response_bytes,reply_count;   /* the nine-slot load-meter reply is 108 bytes */
 static uint32_t gp5_get32(const uint8_t *p)
 { return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24); }
 static void gp5_ack(void){++reply_count;}
@@ -22,7 +22,7 @@ static void gp5_reply(const uint8_t *p,uint32_t n)
 API void protocol_init(void){dsp_init();response_bytes=reply_count=0;}
 API int protocol_send(uint32_t cmd,const uint8_t *p,unsigned n)
 { response_bytes=0;return fw_command(cmd,p,n); }
-API unsigned protocol_reply(unsigned i){return i<response_bytes?response[i]:0;}
+API unsigned protocol_reply(unsigned i){return i<response_bytes && i<sizeof response?response[i]:0;}
 API unsigned protocol_reply_bytes(void){return response_bytes;}
 API unsigned protocol_revision(void){return slot_protocol.revision;}
 API unsigned protocol_commands(void){return commands;}

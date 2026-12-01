@@ -11,6 +11,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
 from chain_wav import run
+sys.path.insert(0,str(ROOT/'tests'))
+import frost_layout as L
 
 class OverdriveTests(unittest.TestCase):
     @classmethod
@@ -63,9 +65,9 @@ class OverdriveTests(unittest.TestCase):
         self.assertGreater(amplitude(bright,700),10*amplitude(dark,700))
     def test_registry_defaults_metadata_and_rejected_targets(self):
         c=self.lib
-        self.assertEqual([c.fx_type(0,i) for i in range(6)],[0,1,2,3,255,255])
+        self.assertEqual([c.fx_type(0,i) for i in range(L.N)],list(L.slots(0,1,2,3)))
         self.assertEqual(c.fx_state_bytes(4),12);self.assertEqual(c.fx_workspace_bytes(4),0)
-        self.assertEqual(c.fx_instance_bytes(),208);self.assertEqual(c.fx_bytes(),13928) # includes recall-token field and native pointer alignment
+        self.assertEqual(c.fx_instance_bytes(),208);self.assertEqual(c.fx_bytes(),{6:13928,9:14696}[L.N]) # includes recall-token field and native pointer alignment
         self.configure(0,[4]);self.assertEqual(c.fx_enabled(0,0),0)
         for p,initial in enumerate((4.,.5,.5)):
             self.assertEqual(c.fx_target(0,0,p),initial)
@@ -106,7 +108,7 @@ class OverdriveTests(unittest.TestCase):
         self.assertEqual(self.process(0,[0.]*256),[0.]*256)
         c.fx_enable(0,0,1);self.assertEqual(self.process(0,[0.]*128),[0.]*128)
         c.fx_set(0,0,0,19.)
-        types=[0,255,255,255,4,255];order=list(range(6))
+        types=list(L.slots(0,255,255,255,4));order=list(range(L.N))
         self.assertEqual(c.fx_request(0,self.array(types),self.array(order),3),1)
         self.process(0,[0.]*256)
         self.assertEqual(c.fx_type(0,4),4);self.assertEqual(c.fx_target(0,4,0),4.)
