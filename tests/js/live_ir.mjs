@@ -8,10 +8,10 @@ const live=new LiveChain(q=>{sent.push(q);return pedal.ask(q);});
 assert.equal((await live.cab(3)).number,0);
 assert.equal(await live.hasCabControl(),true);
 assert.equal(await new LiveChain(async()=>null).hasCabControl(),false);
-assert.equal(await live.setCab(3,63),true);
-assert.equal((await live.cab(3)).number,63);
+assert.equal(await live.setCab(3,42),true);   // nine-slot demo pedal: CAB 01-42
+assert.equal((await live.cab(3)).number,42);
 assert.equal(await live.setCab(0,1),false);
-assert.equal(await live.setCab(3,64),false);
+assert.equal(await live.setCab(3,43),false);
 assert.equal(await live.setCab(3,1.5),false);
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.dataset={};}

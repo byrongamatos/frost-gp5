@@ -35,7 +35,7 @@ export class LiveChain {
   async setParam(s, p, v) { const r = await this.ask([0x7e, 0x15, s, p, v & 255, (v >> 8) & 255]); return !!(r && r[2]); }
   async setEnabled(s, on) { const r = await this.ask([0x7e, 0x16, s, on ? 1 : 0]); return !!(r && r[2]); }
   async setType(s, type) { const r = await this.ask([0x7e, 0x17, s, type]); return !!(r && r[2]); }
-  /** order[position] = slot, a permutation of 0..5 (7E 1F; Frost 32p or later). */
+  /** order[position] = slot, a permutation of 0..N-1 (7E 1F; Frost 32p or later). */
   async setOrder(order) { const r = await this.ask([0x7e, 0x1f, ...order]); return !!(r && r.length === 3 && r[2] === 1); }
   /** Save the live sound as preset `index` (0..59) named `name` (7E 20, the pedal's PRESETS -> SAVE). */
   async savePreset(index, name, { timeout = 20000, delay = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
@@ -248,10 +248,10 @@ export class LiveView {
     this.fxResults.setAttribute('aria-busy', 'true');
     try { await this.act(() => this.live.setType(s, t), 'effect', true); } finally { this.fxResults.removeAttribute('aria-busy'); }
   }
-  /** Move block `slot` to chain position `pos` (0..5); the other blocks keep their order. */
+  /** Move block `slot` to chain position `pos` (0..N-1); the other blocks keep their order. */
   moveTo(slot, pos) {
-    const order = this.chainState.order.filter(x => x !== slot);
-    order.splice(Math.max(0, Math.min(5, pos)), 0, slot);
+    const last = this.chainState.order.length - 1, order = this.chainState.order.filter(x => x !== slot);
+    order.splice(Math.max(0, Math.min(last, pos)), 0, slot);
     if (order.join() === this.chainState.order.join()) return;
     this.selected = slot;
     return this.act(() => this.live.setOrder(order), 'order', true);
@@ -265,7 +265,7 @@ export class LiveView {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || !this.chainState) return;
     const order = this.chainState.order, from = e.target.closest?.('.block')?.dataset.slot;
     const pos = order.indexOf(from != null ? Number(from) : this.selected);
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? 5 : Math.max(0, Math.min(5, pos + (e.key === 'ArrowLeft' ? -1 : 1)));
+    const last = order.length - 1, next = e.key === 'Home' ? 0 : e.key === 'End' ? last : Math.max(0, Math.min(last, pos + (e.key === 'ArrowLeft' ? -1 : 1)));
     e.preventDefault();
     this.select(order[next]).then(() => this.strip.querySelector(`[data-slot="${order[next]}"]`)?.focus());
   }
@@ -352,7 +352,7 @@ export class LiveView {
       const left = el('button', 'btn small ghost', '◀'), right = el('button', 'btn small ghost', '▶');
       left.type = right.type = 'button'; left.title = 'Move this block one place earlier (or drag it in the chain)'; right.title = 'Move this block one place later';
       left.setAttribute('aria-label', `Move ${eff.name} earlier`); right.setAttribute('aria-label', `Move ${eff.name} later`);
-      left.disabled = !c.editable || pos === 0; right.disabled = !c.editable || pos === 5;
+      left.disabled = !c.editable || pos === 0; right.disabled = !c.editable || pos === c.order.length - 1;
       left.onclick = () => this.moveTo(s, pos - 1); right.onclick = () => this.moveTo(s, pos + 1);
       const side = el('div', 'headbtns'); side.append(left, right, rm, browse);
       this.switchEl = sw; head.append(sw, title, side);

@@ -38,7 +38,7 @@ class SlotEditorTests(unittest.TestCase):
     def select(self,slot):
         c=self.lib
         self.assertEqual(c.ge_view(),0)
-        for _ in range(6):
+        for _ in range(16):   # up to one turn per block (nine on a nine-slot pedal)
             if c.ge_selected()==slot:return
             c.ge_turn(1)
         self.fail('slot not selectable')
@@ -147,6 +147,21 @@ class SlotEditorTests(unittest.TestCase):
         self.assertEqual(c.ge_global(1),97)
         self.assertEqual([c.ge_enabled(i) for i in range(6)],enabled)
         self.assertEqual(c.ge_paint(),0)
+    def test_para_reaches_every_block_and_every_position(self):
+        """Nine slots (2026-12-01, user report): PARA on CHAIN wrapped after block 6, and POSITION
+        only offered 1..6."""
+        c=self.lib;self.settle();N=L.N
+        start=c.ge_selected();pos0=[c.ge_order(i) for i in range(N)].index(start)
+        seen=[]
+        for _ in range(N):c.ge_turn(1);seen.append(c.ge_selected())
+        self.assertEqual(sorted(seen),list(range(N)));self.assertEqual(seen[-1],start)   # every block, then back
+        c.ge_press();n=c.ge_human_count(c.ge_type(start));c.ge_turn(n+1)
+        self.assertEqual(c.ge_row_kind(c.ge_parameter()),self.ROW_POSITION)
+        c.ge_press();self.assertEqual(c.ge_choice(),pos0)
+        c.ge_turn(N-1-pos0);self.assertEqual(c.ge_choice(),N-1)                         # position N
+        c.ge_turn(1);self.assertEqual(c.ge_choice(),0)                                   # then 1
+        c.ge_turn(-1);c.ge_press();c.ge_pump(20);self.settle()
+        self.assertEqual(c.ge_order(N-1),start)
     def test_remove_effect_row_asks_then_empties_only_the_selected_slot(self):
         c=self.lib;self.settle();c.ge_press()                 # PARA menu of slot 1
         n=c.ge_human_count(c.ge_type(1));self.assertEqual(c.ge_row_total(),n+7)

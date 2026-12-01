@@ -1252,7 +1252,7 @@ void fw_para_turn(int detents)
         }
         ++generation;return;
     }
-    if(view==CHAIN || view==STOMP){int pos=(int)editor_position(selected);selected=editor.order[(pos+detents%6+6)%6];}
+    if(view==CHAIN || view==STOMP){int n=(int)FROST_SLOT_COUNT,pos=(int)editor_position(selected);selected=editor.order[(pos+detents%n+n)%n];}
     else if(ir_file_client.state || preset_client.state || capture_client.state)return;
     else if(view==PRESETS){int count=(int)PRESET_ROWS;preset_choice=preset_row_at((unsigned)(((int)preset_row_pos(preset_choice)+detents%count+count)%count));}
     else if(view==PRESET_CONFIRM)preset_action=(unsigned)(((int)preset_action+detents%3+3)%3);
@@ -1274,7 +1274,7 @@ void fw_para_turn(int detents)
         }else if(kind==ROW_TYPE){
             int index=choice==FROST_EMPTY?FROST_EFFECTS:(int)choice,count=FROST_EFFECTS+1;
             index=(index+detents%count+count)%count;choice=index==FROST_EFFECTS?FROST_EMPTY:(unsigned)index;
-        }else choice=(unsigned)(((int)choice+detents%6+6)%6);
+        }else{int n=(int)FROST_SLOT_COUNT;choice=(unsigned)(((int)choice+detents%n+n)%n);}   /* POSITION 1..N */
     }
     ++generation;
 }

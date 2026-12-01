@@ -24,7 +24,7 @@ class CtlTests(unittest.TestCase):
         self.fail('controller did not settle')
     def select(self,slot):
         c=self.lib
-        for _ in range(6):
+        for _ in range(16):   # up to one turn per block (nine on a nine-slot pedal)
             if c.ge_selected()==slot:return
             c.ge_turn(1)
         self.fail('slot not found')
