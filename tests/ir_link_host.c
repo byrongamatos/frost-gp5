@@ -70,7 +70,7 @@ API void ln_init(unsigned two)
 #endif
     frost_ir_remote_pending=2u;frost_ir_bypass=0;frost_ir_bypass_pending=2u;frost_ir_remote_fn=frost_irl_stream;
     frost_irl_init();irl_start();
-    ln_starts_seen=frost_irl_host_starts;ln_lag=0;ln_deliver=1;ln_ctl_skip=0;frost_irl_host_busy=0;ln_shifted=0;ln_ms=0;ln_lost_seen=irl.lost;irl_seen_blocks=0;irl_quiet_since=0;
+    ln_starts_seen=frost_irl_host_starts;ln_lag=0;ln_deliver=1;ln_ctl_skip=0;frost_irl_host_busy=0;ln_shifted=0;ln_ms=0;ln_lost_seen=irl.lost;irl_seen_blocks=0;irl_quiet_since=0;irl_local_pending=0;irl_local_rearms=0;
     irl_flash_depth=irl_flash_writes=0;irl_host_pause_fail=irl_host_resume_fail=irl_host_controls=0;
 #ifdef FROST_IRL_TIMED
     ln_clock=0;ln_next=278494u;ln_kick_seen=0;

@@ -299,14 +299,34 @@ static int irl_master_control(unsigned op)
 /* Main loop, about every 10 ms: a link that went quiet for 20 ms (no DSP
  * exchanges, e.g. after a flash erase stalled this processor mid-exchange) is
  * re-armed from scratch so the next exchange starts aligned. */
-static uint32_t irl_seen_blocks,irl_quiet_since,irl_flash_depth,irl_flash_writes;
+static uint32_t irl_seen_blocks,irl_quiet_since,irl_flash_depth,irl_flash_writes,irl_local_pending,irl_local_rearms;
 static void __attribute__((unused)) irl_poll(uint32_t now)
 {
     if(!irl.started || irl_flash_depth)return;
     /* Malformed completed frames are progress too. Do not re-arm mid-clock;
      * let the master's quiet interval provide a clean resync boundary. */
-    if(irl.blocks+irl.refused!=irl_seen_blocks){irl_seen_blocks=irl.blocks+irl.refused;irl_quiet_since=now;return;}
+    if(irl.blocks+irl.refused!=irl_seen_blocks){irl_seen_blocks=irl.blocks+irl.refused;irl_quiet_since=now;irl_local_pending=0;return;}
     if((int32_t)(now-irl_quiet_since)>=20){
+        /* 2026-12-01: quiet is normally the DSP's own resync pause (41 ms), so the wire stays idle
+         * for a while yet: re-arm locally, without the two DSP commands (cold, ~40k cycles each on
+         * the DSP; on a heavy chain they made the next block late and broke the link again). Only
+         * if no frame follows that re-arm use the acknowledged pause/resume below. */
+        if(!irl_local_pending
+#ifdef FROST_USB_AUDIO
+           && !irl_spis_error()
+#endif
+          ){
+            irl_local_pending=1;++irl_local_rearms;irl_quiet_since=now;
+#ifndef FROST_IRL_HOST
+            gp5_irq_disable(IRL_IRQ);
+#endif
+            irl_spis_init();irl.cur=0;irl.waiting=0;irl.failed=0;irl_spis_start(irl_tx[0],irl_rx[0],FROST_IRL_BYTES);++irl.lost;
+#ifndef FROST_IRL_HOST
+            gp5_irq_enable(IRL_IRQ);
+#endif
+            return;
+        }
+        irl_local_pending=0;
 #ifdef FROST_USB_AUDIO
         /* Clear a latched DMA error in place first. An unconditional re-arm
          * repeatedly hit the same error on the physical USB/BLE build. */
@@ -361,7 +381,7 @@ static unsigned __attribute__((unused)) irl_host_status(uint8_t *pl,unsigned max
     uint32_t v[17];unsigned i,b;
     if(max<2u+4u*17u)return 0;
     v[0]=irl.started;v[1]=irl.blocks;v[2]=irl.refused;v[3]=irl.lost;v[4]=irl.failed;v[5]=irl.waiting;v[6]=irl.waiting_max;
-    v[7]=irl.notdone;v[8]=irl.disables|(irl_flash_writes<<16);v[9]=irl.cur;v[10]=irl.cycles;v[11]=irl.worst;v[12]=irl.remote;v[13]=irl.dsp;
+    v[7]=irl.notdone;v[8]=(irl.disables&0xffu)|((irl_local_rearms&0xffu)<<8)|(irl_flash_writes<<16);   /* local re-arms: 2026-12-01 */v[9]=irl.cur;v[10]=irl.cycles;v[11]=irl.worst;v[12]=irl.remote;v[13]=irl.dsp;
 #ifdef FROST_IRL_HOST
     v[14]=v[15]=v[16]=0;
 #else

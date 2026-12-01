@@ -105,6 +105,18 @@ class IrLinkTests(unittest.TestCase):
         ok=c.ln_stat(0);self.run_blocks(x[64*900:64*1000]);self.assertGreaterEqual(c.ln_stat(0)-ok,100)
         self.assertEqual(c.ln_remote(),1)   # recovered well inside the 1 s fallback
         y=self.run_blocks(x[64*1000:64*1100]);self.assertGreater(max(abs(v) for v in y),0.01)
+    def test_shift_recovers_fast_and_without_dsp_commands(self):
+        """2026-12-01: 8 bad frames, a 28-block DSP pause and a local controller re-arm, instead of
+        32 + 64 blocks and two DSP commands (which made the next heavy-chain block late)."""
+        c=self.setup();x=tone(64*1000);self.run_blocks(x[:64*700]);self.assertEqual(c.ln_remote(),1)
+        controls=c.ln_flash_state(3);ok=c.ln_stat(0);c.ln_shift()
+        back=None
+        for b in range(120):
+            self.run_blocks(x[64*(700+b):64*(701+b)])
+            if back is None and c.ln_stat(0)>ok+5 and c.ln_stat(12)==0:back=b
+        self.assertIsNotNone(back);self.assertLess(back,60)                 # was ~110 blocks
+        self.assertEqual(c.ln_flash_state(3),controls)                        # no DSP pause/resume command
+        self.assertGreaterEqual(c.ln_stat(15),1)                              # one local re-arm
     def test_route_commit_runs_in_its_own_silent_block(self):
         c=self.setup();c.ln_commit_alone(1);x=tone(64*40)
         self.run_blocks(x[:64*10])

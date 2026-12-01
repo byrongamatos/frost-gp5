@@ -31,10 +31,15 @@
  * the pedal: valid for 5 s, then sync found in ~4% of frames for good). The
  * controller re-arms cleanly only after 20 ms WITHOUT exchanges, so after
  * this many bad frames in a row the DSP stops exchanging for PAUSE blocks. */
+/* 2026-12-01 (nine slots): on heavy chains a late block makes the controller finish a frame late
+ * and the sync offset drifts past PAD within a few frames (first-bad-frame capture: tag -1, then
+ * lag 25 -> 28 -> 30 -> no sync). Recovery was 32 bad + 64 quiet blocks plus a controller re-arm by
+ * two DSP commands (~0.15 s of cabinet, and the commands caused the next break). Now 8 bad frames
+ * (12 ms) and 28 quiet blocks (41 ms): the controller re-arms locally after 20 ms of quiet. */
 #ifndef FROST_IRL_RESYNC_BAD
-#define FROST_IRL_RESYNC_BAD 32u       /* 46 ms */
+#define FROST_IRL_RESYNC_BAD 8u        /* 12 ms */
 #endif
-#define FROST_IRL_RESYNC_PAUSE 64u     /* 93 ms of silence on the wire */
+#define FROST_IRL_RESYNC_PAUSE 28u     /* 41 ms of silence on the wire */
 #ifndef FROST_IRL_NEAR_GAP
 #define FROST_IRL_NEAR_GAP 240000u
 #endif
