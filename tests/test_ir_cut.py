@@ -7,6 +7,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 
 IR,EMPTY=3,255
 F=ct.c_float
@@ -25,7 +27,7 @@ class IRCutTests(unittest.TestCase):
         ui.ge_to_dsp.restype=F;ui.ge_from_dsp.argtypes=[ct.c_uint,ct.c_uint,F]
     def chain(self,low,high):
         c=self.c;c.c_init(1)
-        self.assertNotEqual(c.c_route((ct.c_uint*6)(IR,EMPTY,EMPTY,EMPTY,EMPTY,EMPTY),(ct.c_uint*6)(*range(6)),6),99)
+        self.assertNotEqual(c.c_route((ct.c_uint*L.N)(*L.slots(IR,EMPTY,EMPTY,EMPTY,EMPTY,EMPTY)),(ct.c_uint*L.N)(*range(L.N)),6),99)
         while c.c_transition():self.run_silence(1)
         h=[1.0]+[0.0]*127;self.assertEqual(c.c_ir_values(0,(F*128)(*h),128),1);self.assertEqual(c.c_enable(0,1),1)
         self.assertEqual(c.c_set(0,0,1.0),1)

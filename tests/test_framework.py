@@ -7,6 +7,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 
 class FrameworkTests(unittest.TestCase):
     @classmethod
@@ -32,12 +34,12 @@ class FrameworkTests(unittest.TestCase):
         self.assertEqual(self.lib.fx_parameters(67),0) # first unregistered ID after BASS
         self.assertEqual(self.lib.fx_workspace_bytes(3),4104)
         self.assertEqual(self.route(0,[2,0,2,255,3,1]),1)
-        for bad in ([0,99],[0]*7,[3,3,3]):self.assertEqual(self.route(0,bad),0)
-        self.assertEqual([self.lib.fx_type(0,i) for i in range(6)],[2,0,2,255,3,1])
+        for bad in ([0,99],[0]*(L.N+1),[3,3,3]):self.assertEqual(self.route(0,bad),0)
+        self.assertEqual([self.lib.fx_type(0,i) for i in range(L.N)],list(L.slots(2,0,2,255,3,1)))
         self.assertEqual(self.lib.fx_configure(0,None,1),0)
         self.assertEqual(self.lib.fx_enable(0,3,1),0)
         self.assertEqual(self.lib.fx_set(0,3,0,1.),0)
-        self.assertEqual(self.lib.fx_set(0,6,0,1.),0)
+        self.assertEqual(self.lib.fx_set(0,L.N,0,1.),0)
         self.assertEqual(self.lib.fx_set(0,0,3,1.),0)
         self.process(0,[]) # zero-sized call does not lock configuration
         self.assertEqual(self.route(0,[0]),1)
@@ -56,7 +58,7 @@ class FrameworkTests(unittest.TestCase):
         y=self.process(0,[.1]+[0.]*8)
         for actual,expected in zip(y,[.1,.025,-.0125]+[0.]*6):self.assertAlmostEqual(actual,expected,places=6)
         self.assertEqual(self.process(1,[0.]*9),[0.]*9)
-        self.assertEqual(self.lib.fx_ir(0,6,(ct.c_float*1)(1),1),0)
+        self.assertEqual(self.lib.fx_ir(0,L.N,(ct.c_float*1)(1),1),0)
     def test_duplicate_recursive_histories_and_parameter_isolation(self):
         # A disabled leading gain changes only its own parameter state.
         for c in range(2):

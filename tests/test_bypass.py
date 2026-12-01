@@ -7,6 +7,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 
 class BypassTests(unittest.TestCase):
     @classmethod
@@ -40,8 +42,8 @@ class BypassTests(unittest.TestCase):
         c.bypass_enable(0,0,1);self.process(0,[0.]*128)
         self.assertEqual(c.bypass_calls(0,4),383)
     def test_policy_is_explicit_cold_only_and_validated(self):
-        self.assertEqual([self.lib.bypass_get_policy(0,i) for i in range(6)],[0]*6)
-        for slot,policy in ((6,1),(0,2),(0,0xffffffff)):
+        self.assertEqual([self.lib.bypass_get_policy(0,i) for i in range(L.N)],[0]*L.N)
+        for slot,policy in ((L.N,1),(0,2),(0,0xffffffff)):
             self.assertEqual(self.lib.bypass_policy(0,slot,policy),0)
         self.policy(0,4) # policies can be assigned to reserved empty slots
         self.process(0,[]);self.policy(0,0)
@@ -133,7 +135,7 @@ class BypassTests(unittest.TestCase):
     def test_slot_policy_survives_type_change_and_empty_slot_activation(self):
         self.policy(0,0);self.policy(0,4)
         self.process(0,[.1]*200)
-        types=(ct.c_uint*6)(2,1,2,3,3,255);order=(ct.c_uint*6)(*range(6))
+        types=(ct.c_uint*L.N)(*L.slots(2,1,2,3,3,255));order=(ct.c_uint*L.N)(*range(L.N))
         self.assertEqual(self.lib.bypass_route(0,types,order,3),1)
         self.process(0,[0.]*256)
         for slot in (0,4):

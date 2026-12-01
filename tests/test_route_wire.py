@@ -7,16 +7,18 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(ROOT/'tests'))
+import frost_layout as L
 OK,REPLAY,BAD_FRAME,BAD_VERSION,BAD_ID,STALE,EXHAUSTED,BUSY,BAD_ROUTE,ACCEPTED=0,1,2,3,4,7,11,12,13,15
-DEFAULT=(0,1,2,3,255,255)
-ORDER=tuple(range(6))
+DEFAULT=L.slots(0,1,2,3)
+ORDER=tuple(range(L.N))
 def request(token,revision,types=DEFAULT,order=ORDER,pre=3,version=1):
-    return struct.pack('<HH4I12B',0x7f42,32,version,token,revision,pre,*types,*order)
+    return struct.pack('<HH4I%dB'%(2*L.N),0x7f42,L.ROUTE_WRITE,version,token,revision,pre,*types,*order)+bytes(L.ROUTE_PAD)
 def decode(r):
     cmd,length,version,token,status,revision,phase,position,pre=struct.unpack_from('<HH7I',r)
-    assert (cmd,length,version)==(0x7f42,44,1)
+    assert (cmd,length,version)==(0x7f42,L.ROUTE_REPLY,1)
     return dict(token=token,status=status,revision=revision,phase=phase,position=position,pre=pre,
-        types=tuple(r[32:38]),order=tuple(r[38:44]))
+        types=tuple(r[32:32+L.N]),order=tuple(r[32+L.N:32+2*L.N]))
 
 class RouteWireTests(unittest.TestCase):
     @classmethod
@@ -34,13 +36,13 @@ class RouteWireTests(unittest.TestCase):
         self.assertEqual(self.lib.connected_wire(cmd,ct.cast(ct.byref(a,1),ct.POINTER(ct.c_uint8)),len(p)),1)
         return bytes(self.lib.connected_reply_byte(i) for i in range(self.lib.connected_reply_bytes()))
     def send(self,p):
-        r=self.wire(0x7f42,p);self.assertEqual(len(r),44);return decode(r)
+        r=self.wire(0x7f42,p);self.assertEqual(len(r),L.ROUTE_REPLY);return decode(r)
     def status(self):return self.wire(0x7f41,struct.pack('<HHII',0x7f41,12,1,99999))
     def test_accepted_is_not_complete_and_retries_never_restart_fade(self):
         c=self.lib;rev=c.connected_revision();count=c.connected_metric(7)
-        desired=(3,1,2,0,255,255);order=(1,0,2,3,5,4)
+        desired=L.slots(3,1,2,0);order=L.ext_order((1,0,2,3,5,4))
         p=request(0x12345678,rev,desired,order,2)
-        self.assertEqual(p[:12],bytes.fromhex('427f20000100000078563412'))
+        self.assertEqual(p[:12],struct.pack('<HHII',0x7f42,L.ROUTE_WRITE,1,0x12345678))
         first=self.send(p)
         self.assertEqual((first['status'],first['revision'],first['phase'],first['position']),(ACCEPTED,rev+1,1,0))
         self.assertEqual(first['types'],DEFAULT) # old route until silent commit
@@ -77,9 +79,9 @@ class RouteWireTests(unittest.TestCase):
         c=self.lib;rev=c.connected_revision()
         prior=struct.pack('<HH5I',0x7f11,24,1,3000,rev,1,1250)
         self.wire(0x7f11,prior);rev+=1
-        invalid=[dict(types=(67,1,2,3,255,255)),dict(types=(254,1,2,3,255,255)),
-            dict(types=(3,3,3,255,255,255)),dict(types=(5,5,2,3,255,255)),dict(types=(6,7,6,3,255,255)),dict(order=(0,0,2,3,4,5)),
-            dict(types=(8,8,2,3,255,255)),dict(order=(0,1,2,3,4,255)),dict(pre=7),dict(pre=0xffffffff)]
+        invalid=[dict(types=L.slots(67,1,2,3)),dict(types=L.slots(254,1,2,3)),
+            dict(types=L.slots(3,3,3)),dict(types=L.slots(5,5,2,3)),dict(types=L.slots(6,7,6,3)),dict(order=L.ext_order((0,0,2,3,4,5))),
+            dict(types=L.slots(8,8,2,3)),dict(order=L.ext_order((0,1,2,3,4,255))),dict(pre=L.N+1),dict(pre=0xffffffff)]
         for i,fields in enumerate(invalid):
             with self.subTest(fields=fields):
                 r=self.send(request(3010+i,rev,**fields))
@@ -89,10 +91,10 @@ class RouteWireTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<I',self.wire(0x7f11,prior),12)[0],REPLAY)
     def test_malformed_envelopes_versions_and_ids_never_schedule(self):
         c=self.lib;rev=c.connected_revision();p=request(4000,rev,pre=0)
-        for n in list(range(32))+[33,44,80]:
+        for n in list(range(L.ROUTE_WRITE))+[L.ROUTE_WRITE+1,L.ROUTE_REPLY,80]:
             r=self.send((p+b'\0'*80)[:n]);self.assertEqual(r['status'],BAD_FRAME)
             self.assertEqual(c.connected_revision(),rev)
-        for offset,value in ((0,0),(1,0),(2,31),(3,1)):
+        for offset,value in ((0,0),(1,0),(2,L.ROUTE_WRITE-1),(3,1)):
             q=bytearray(p);q[offset]=value
             self.assertEqual(self.send(q)['status'],BAD_FRAME)
         self.assertEqual(self.send(request(4001,rev,version=2))['status'],BAD_VERSION)
@@ -101,7 +103,7 @@ class RouteWireTests(unittest.TestCase):
     def test_controller_pauses_real_wire_route_and_restores_queued_intent(self):
         c=self.lib;c.connected_force_value(1,2000);c.connected_drain();c.connected_force_value(1,1500)
         rev=c.connected_revision()
-        self.assertEqual(self.send(request(5000,rev,types=(3,1,2,0,255,255)))['status'],ACCEPTED)
+        self.assertEqual(self.send(request(5000,rev,types=L.slots(3,1,2,0)))['status'],ACCEPTED)
         self.assertEqual([c.connected_get(i)&0xffffffff for i in range(11)],[0xffffffff]*11)
         c.connected_poll();self.assertEqual(c.connected_sync_state(),2)
         self.assertEqual(c.connected_drain(),0)
@@ -135,7 +137,7 @@ class RouteWireTests(unittest.TestCase):
         self.assertEqual(c.connected_revision(),1)
     def test_request_and_snapshot_can_share_storage(self):
         c=self.lib;p=request(7000,c.connected_revision(),pre=0)
-        a=(ct.c_uint8*44)(*p);c.connected_route_inplace(a,32)
+        a=(ct.c_uint8*L.ROUTE_REPLY)(*p);c.connected_route_inplace(a,L.ROUTE_WRITE)
         r=decode(bytes(a));self.assertEqual((r['status'],r['phase']),(ACCEPTED,1))
         c.connected_audio(4)
         self.assertEqual(struct.unpack_from('<I',self.status(),28)[0],0)

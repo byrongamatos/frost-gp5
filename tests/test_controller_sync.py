@@ -8,6 +8,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 OK,REPLAY,BAD_FRAME,BAD_VERSION,BAD_ID,BAD_OP,BAD_SLOT,STALE,WRONG_TYPE,BAD_PARAMETER,BAD_VALUE,EXHAUSTED,BUSY,BAD_ROUTE,BAD_SETTING=range(15)
 UNKNOWN,READY,SYNC_BUSY,LAYOUT,ERROR=range(5)
 def setting(token,revision,id,value):return struct.pack('<HH5I',0x7f11,24,1,token,revision,id,value)
@@ -28,7 +30,7 @@ class ControllerSyncTests(unittest.TestCase):
         self.assertEqual(self.lib.connected_wire(cmd,ct.cast(ct.byref(a,1),ct.POINTER(ct.c_uint8)),len(p)),1)
         return bytes(self.lib.connected_reply_byte(i) for i in range(self.lib.connected_reply_bytes()))
     def route(self,pre):
-        self.assertEqual(self.lib.connected_route((ct.c_uint*6)(0,1,2,3,255,255),(ct.c_uint*6)(*range(6)),pre),OK)
+        self.assertEqual(self.lib.connected_route((ct.c_uint*L.N)(*L.slots(0,1,2,3,255,255)),(ct.c_uint*L.N)(*range(L.N)),pre),OK)
     def pixels(self):
         self.lib.connected_paint()
         return hashlib.sha256(struct.pack('<12800H',*(self.lib.connected_pixel(i) for i in range(12800)))).hexdigest()
@@ -106,10 +108,10 @@ class ControllerSyncTests(unittest.TestCase):
     def test_route_status_layout_and_busy_phase_are_read_only(self):
         c=self.lib;revision=c.connected_revision()
         p=struct.pack('<HHII',0x7f41,12,1,123)
-        r=self.wire(0x7f41,p);self.assertEqual(len(r),44)
+        r=self.wire(0x7f41,p);self.assertEqual(len(r),L.ROUTE_REPLY)
         self.assertEqual(struct.unpack_from('<7I',r,4),(1,123,OK,revision,0,0,3))
-        self.assertEqual(struct.unpack_from('<6B',r,32),(0,1,2,3,255,255))
-        self.assertEqual(struct.unpack_from('<6B',r,38),tuple(range(6)))
+        self.assertEqual(tuple(r[32:32+L.N]),L.slots(0,1,2,3))
+        self.assertEqual(tuple(r[32+L.N:32+2*L.N]),tuple(range(L.N)))
         self.route(0);r=self.wire(0x7f41,p)
         self.assertEqual(struct.unpack_from('<I',r,12)[0],BUSY)
         self.assertEqual(struct.unpack_from('<I',r,20)[0],1)
@@ -141,8 +143,8 @@ class ControllerSyncTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from('<I',r,12)[0],BAD_FRAME)
         self.assertEqual(c.connected_revision(),revision)
         token=c.connected_begin_poll()
-        payload=bytearray(struct.pack('<HH7I12B',0x7f41,44,1,token,OK,revision,0,0,3,
-            0,1,2,3,255,255,0,0,2,3,4,5)) # duplicate route position
+        payload=bytearray(struct.pack('<HH7I%dB'%(2*L.N),0x7f41,L.ROUTE_REPLY,1,token,OK,revision,0,0,3,
+            *L.slots(0,1,2,3),*L.ext_order((0,0,2,3,4,5)))+bytes(L.ROUTE_PAD)) # duplicate route position
         a=(ct.c_uint8*len(payload))(*payload)
         self.assertEqual(c.connected_route_reply(a,len(payload)),0)
         self.assertEqual(c.connected_sync_state(),ERROR)
@@ -166,7 +168,7 @@ class ControllerSyncTests(unittest.TestCase):
         p=struct.pack('<HHII',0x7f41,12,1,5)
         for n in list(range(12))+[13,24,80]:
             r=self.wire(0x7f41,(p+b'\0'*80)[:n])
-            self.assertEqual(len(r),44)
+            self.assertEqual(len(r),L.ROUTE_REPLY)
             self.assertEqual(struct.unpack_from('<I',r,12)[0],BAD_FRAME)
         for version,token,status in ((2,5,BAD_VERSION),(1,0,BAD_ID)):
             r=self.wire(0x7f41,struct.pack('<HHII',0x7f41,12,version,token))

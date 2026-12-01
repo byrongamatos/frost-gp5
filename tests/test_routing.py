@@ -7,8 +7,10 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 EMPTY=255
-IDENTITY=list(range(6))
+IDENTITY=list(range(L.N))
 
 class RoutingTests(unittest.TestCase):
     @classmethod
@@ -26,8 +28,10 @@ class RoutingTests(unittest.TestCase):
         for c in (0,1):self.lib.fx_init(c)
     def array(self,v):return (ct.c_uint*len(v))(*v)
     def configure(self,c,types):self.assertEqual(self.lib.fx_configure(c,self.array(types),len(types)),1)
+    def full(self,types,order):   # six-entry routes in a larger chain: EMPTY slots, in place
+        return (L.slots(*types) if len(types)==6 else types),(L.ext_order(order) if len(order)==6 else order)
     def route(self,c,types,order=IDENTITY,pre=3):
-        return self.lib.fx_request(c,self.array(types),self.array(order),pre)
+        types,order=self.full(types,order);return self.lib.fx_request(c,self.array(types),self.array(order),pre)
     def process(self,c,x,amp=None,inplace=False):
         a=(ct.c_float*len(x))(*x);b=(ct.c_float*len(x))()
         if inplace:self.lib.fx_inplace(c,a,len(x));return list(a)
@@ -41,7 +45,7 @@ class RoutingTests(unittest.TestCase):
         types=[0,1,2,3,EMPTY,EMPTY]
         self.assertEqual(self.route(0,types),1);self.assertEqual(self.lib.fx_phase(0),0)
         invalid=[([0,99,2,3,EMPTY,EMPTY],IDENTITY,3),([3,3,3,EMPTY,EMPTY,EMPTY],IDENTITY,3),
-                 (types,[0,0,2,3,4,5],3),(types,[0,1,2,3,4,6],3),(types,IDENTITY,7)]
+                 (types,[0,0,2,3,4,5],3),(types,[0,1,2,3,4,6],3),(types,IDENTITY,L.N+1)]
         for t,o,pre in invalid:
             self.assertEqual(self.route(0,t,o,pre),0)
             self.assertEqual(self.lib.fx_phase(0),0)
@@ -49,11 +53,11 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.lib.fx_request(0,self.array(types),None,3),0)
         x=[math.sin(i*.12)*.1 for i in range(500)]
         self.assertEqual(self.process(0,x),self.process(1,x))
-        t=self.array(types);o=self.array([5,4,3,2,1,0])
+        t,o=self.full(types,[5,4,3,2,1,0]);t=self.array(t);o=self.array(o)
         self.assertEqual(self.lib.fx_request(0,t,o,0),1)
         t[0]=99;o[0]=99 # caller can release/change the request immediately
         self.process(0,[0.]*256)
-        self.assertEqual([self.lib.fx_order(0,i) for i in range(6)],[5,4,3,2,1,0])
+        self.assertEqual([self.lib.fx_order(0,i) for i in range(L.N)],list(L.ext_order([5,4,3,2,1,0])))
         self.assertEqual(self.lib.fx_type(0,0),0)
     def test_exact_fade_commit_and_busy_controls(self):
         self.gain_setup(0)

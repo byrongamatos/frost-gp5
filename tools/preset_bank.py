@@ -15,6 +15,7 @@ import tempfile
 
 from preset_download import download
 from preset_wire import WORDS,MAX_WORDS,checksum,request,BEGIN,WRITE,COMMIT,snapshot_words
+import slot_layout as L
 
 CAP_MAGIC=b'FRSTCAP\0'
 BANK_MAGIC=b'FRSTBNK\0'
@@ -42,22 +43,22 @@ def validate_words(words):
     This admits resources/settings, not physical CPU or audio headroom.
     """
     if not isinstance(words,(tuple,list)) or len(words) not in (WORDS,MAX_WORDS) or any(not _uint(v) for v in words):
-        raise ValueError('capture needs1071 (v1) or1101 (v2) unsigned32-bit words')
-    if words[0] not in (1,2) or len(words)!=(MAX_WORDS if words[0]==2 else WORDS) or words[1]!=44100 or words[2]>6:
+        raise ValueError('capture needs %d (v1) or %d (v2) unsigned 32-bit words'%(WORDS,MAX_WORDS))
+    if words[0] not in (1,2) or len(words)!=(MAX_WORDS if words[0]==2 else WORDS) or words[1]!=44100 or words[2]>L.N:
         raise ValueError('unsupported capture version/rate/boundary')
     from preset_io import catalog,TYPES,check_capacity
     from chain_host import Chain
     meta={TYPES[name]:tuple(parameters.values()) for name,parameters in catalog().items()}
     flags=Chain.library().chain_parameter_flags
-    types=words[3:9];order=words[9:15];enabled=words[15:21];policy=words[21:27]
-    if sorted(order)!=list(range(6)):raise ValueError('invalid capture route order')
+    types=words[L.PW_TYPES:L.PW_ORDER];order=words[L.PW_ORDER:L.PW_ENABLED];enabled=words[L.PW_ENABLED:L.PW_BYPASS];policy=words[L.PW_BYPASS:L.PW_PARAMS]
+    if sorted(order)!=list(range(L.N)):raise ValueError('invalid capture route order')
     counts={}
     for slot,t in enumerate(types):
         if t not in meta or enabled[slot]>1 or policy[slot]>1 or (t==255 and enabled[slot]) or (words[0]==1 and t!=255 and t>=9):
             raise ValueError('invalid capture type/enable/bypass')
         counts[t]=counts.get(t,0)+1
         for p in range(8 if words[0]==2 else 3):
-            word=words[27+3*slot+p] if p<3 else words[WORDS+5*slot+p-3];value=_float(word)
+            word=words[L.PW_PARAMS+3*slot+p] if p<3 else words[WORDS+5*slot+p-3];value=_float(word)
             if p>=len(meta[t]):
                 if word:raise ValueError('unused capture parameters must be zero')
             elif word&0x7f800000==0x7f800000 or not meta[t][p][0]<=value<=meta[t][p][1] or (flags(t,p)&1 and value!=int(value)):
@@ -65,7 +66,7 @@ def validate_words(words):
     try:check_capacity(types)
     except ValueError:raise ValueError('capture exceeds static workspace capacity') from None
     for bank in range(2):
-        taps=words[45+bank];coeffs=words[47+512*bank:559+512*bank]
+        taps=words[L.PW_TAPS+bank];coeffs=words[L.PW_IR+512*bank:L.PW_IR+512+512*bank]
         if bank>=counts.get(3,0):
             if taps or any(coeffs):raise ValueError('unused IR bank must be zero')
             continue
@@ -183,7 +184,7 @@ def build_bank(sources,destination):
 
 def recall_packets(capture,session,revision,first_token=1):
     c=Capture(capture.name,capture.words,capture.source_revision)
-    if not _uint(session,1) or not _uint(revision,1,0xfffffffe) or not _uint(first_token,1,0xffffffff-216):
+    if not _uint(session,1) or not _uint(revision,1,0xfffffffe) or not _uint(first_token,1,0xffffffff-((len(capture.words)+4)//5+1)):
         raise ValueError('invalid/exhausted recall session/revision/token range')
     # Source revision is provenance only; always require a fresh live revision.
     crc=checksum(c.words);packets=[request(first_token,BEGIN,session,revision,data=[crc])]

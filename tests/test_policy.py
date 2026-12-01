@@ -7,6 +7,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 import test_preset_read as read_tests
 from preset_download import download
 
@@ -31,7 +33,7 @@ class PolicyProtocolTests(unittest.TestCase):
         self.assertEqual((r[2],r[3],r[6],r[7],r[9]),(15,2,0,1,1));self.audio(127)
         self.assertEqual(c.policy_actual(1),0);self.audio(1);self.assertEqual(c.policy_actual(1),1)
         self.audio(128);self.assertEqual(self.send(packet(3,revision=2))[6],1)
-        after=download(self.exchange)[1];self.assertEqual(after[:22]+after[23:],before[:22]+before[23:]);self.assertEqual(after[22],1)
+        after=download(self.exchange)[1];b=L.at(22);self.assertEqual(after[:b]+after[b+1:],before[:b]+before[b+1:]);self.assertEqual(after[b],1)
         r=self.send(packet(4,1,revision=2,policy=1));self.assertEqual((r[2],r[3],r[7]),(0,3,0))
         self.assertEqual(c.protocol_commands(),2);self.assertTrue(c.protocol_callback_has_no_reply())
     def test_exact_retry_during_fade_no_restart_and_cache_collision_eviction(self):
@@ -44,7 +46,7 @@ class PolicyProtocolTests(unittest.TestCase):
         self.assertEqual(self.send(p)[2],7);self.assertEqual(c.protocol_revision(),3)
     def test_busy_stale_wrong_type_values_slots_revision_exhaustion(self):
         c=self.lib
-        for p,status in ((packet(revision=0),7),(packet(type=0),8),(packet(slot=6),6),
+        for p,status in ((packet(revision=0),7),(packet(type=0),8),(packet(slot=L.N),6),
                 (packet(op=1,policy=2),10),(packet(op=2),5),(packet(token=0),4),(packet(policy=0),2)):
             self.assertEqual(self.send(p)[2],status)
         self.send(packet(3,1,policy=1));self.assertEqual(self.send(packet(4,revision=2))[2],12)
@@ -68,9 +70,9 @@ class PolicyProtocolTests(unittest.TestCase):
         c=self.lib;self.assertEqual(c.policy_native(1,1),1);self.audio()
         self.assertEqual(c.policy_actual(1),1)
         # Native recall with KEEP must not inherit stale pending policy state.
-        self.exchange(struct.pack('<HH4I12B',0x7f42,32,1,9,1,0,0,1,2,3,255,255,0,1,2,3,4,5));self.audio()
+        self.exchange(struct.pack('<HH4I%dB'%(2*L.N),0x7f42,L.ROUTE_WRITE,1,9,1,0,*L.slots(0,1,2,3),*range(L.N))+bytes(L.ROUTE_PAD));self.audio()
         self.assertEqual(c.policy_actual(1),1);self.assertEqual(c.policy_native(1,2),0)
-        words=read_tests.PresetReadTests.body(None);words[22]=0
+        words=read_tests.PresetReadTests.body(None);words[L.at(22)]=0
         self.upload(words,session=1,revision=2);self.audio();self.assertEqual(c.policy_actual(1),0)
     def test_live_policy_faults_and_chunk_partition_continuity(self):
         c=self.lib;outputs=[]
@@ -86,7 +88,7 @@ class PolicyProtocolTests(unittest.TestCase):
             self.assertEqual(c.policy_faults(),1);self.assertEqual(c.transfer_phase(),0);outputs.append(output)
         self.assertEqual(outputs[0],outputs[1])
     def test_policy_switch_for_every_large_workspace_preserves_other_settings(self):
-        c=self.lib;types=(5,8,6,7,3,4);a=(ct.c_uint*6)(*types)
+        c=self.lib;types=(5,8,6,7,3,4);a=(ct.c_uint*L.N)(*L.slots(*types))
         c.protocol_configure.argtypes=[ct.POINTER(ct.c_uint),ct.c_uint]
         self.assertEqual(c.protocol_configure(a,6),1);token=100
         def enable(slot,value):
@@ -108,7 +110,7 @@ class PolicyProtocolTests(unittest.TestCase):
         self.assertEqual(self.send(packet(2,1,policy=1))[2],15)
         r=decode(self.exchange(request(102,WRITE,1,1,5,words[5:10])))
         self.assertEqual(r['state'],4);self.audio();self.assertEqual(c.policy_actual(1),1)
-        self.assertEqual(decode(self.exchange(request(103,COMMIT,1,1,1071,[crc])))['status'],7)
+        self.assertEqual(decode(self.exchange(request(103,COMMIT,1,1,L.PRESET_WORDS,[crc])))['status'],7)
         self.assertEqual(c.protocol_revision(),2)
     def test_malformed_unaligned_and_inplace_do_not_corrupt_owner(self):
         c=self.lib

@@ -6,6 +6,8 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 PING,TAPE,DD3,RV6,CE2,TS,EQ,EMPTY=60,42,17,19,22,9,2,255
 FS=44100
 AT=10   # the delay reads only samples written since reset (as DIGI): not the very first
@@ -99,7 +101,7 @@ class ChainStereo(unittest.TestCase):
         self.chain([TS,PING,RV6,CE2,EMPTY,EMPTY]);self.assertEqual(self.side_state(),(1,1))    # reverb/modulation after it: stereo
         self.chain([PING,TS,EMPTY,EMPTY,EMPTY,EMPTY]);self.assertEqual(self.side_state(),(0,0))  # a drive after it: mono
         self.chain([PING,EQ,EMPTY,EMPTY,EMPTY,EMPTY]);self.assertEqual(self.side_state(),(0,0))  # utility after it: mono
-        self.chain([TS,DD3,EMPTY,EMPTY,EMPTY,EMPTY]);self.assertEqual(self.side_state()[0],6)     # no stereo block
+        self.chain([TS,DD3,EMPTY,EMPTY,EMPTY,EMPTY]);self.assertEqual(self.side_state()[0],L.N)     # no stereo block (the slot count)
     def test_chain_output_is_stereo_only_in_stereo_mode(self):
         params={1:{0:100,1:40,2:60}}
         n=FS

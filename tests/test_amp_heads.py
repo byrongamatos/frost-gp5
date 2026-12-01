@@ -5,6 +5,10 @@ import math
 import os
 import random
 import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 import test_new_effects as ne
 from test_effect_library import tone_amp, brightness
 
@@ -109,7 +113,7 @@ class AmpHeadTests(unittest.TestCase):
             self.assertEqual(c.lib_set(0,0,6,37),1);self.assertEqual(c.lib_capture(0),1)
             c.lib_init(1);self.assertEqual(c.lib_recall(1),1);process(1,64)
             self.assertEqual(c.lib_type(1,0),t);self.assertEqual(c.lib_target(1,0,6),37)
-        c.lib_init(0);types=(ct.c_uint*6)(45,46,47,48,49,51)
+        c.lib_init(0);types=(ct.c_uint*L.N)(*L.slots(45,46,47,48,49,51))
         self.assertEqual(c.lib_configure(0,types,6),1)
         self.assertEqual(c.lib_set(0,0,0,0),1)
         self.assertEqual(c.lib_target(0,1,0),35)

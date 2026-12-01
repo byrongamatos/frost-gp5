@@ -28,7 +28,7 @@ def download(exchange,first_token=1):
     are idempotent; callers may retry an exchange with identical bytes. Discard
     partial captures on failure/reboot; no persistent boot epoch is available.
     """
-    if type(first_token) is not int or not 1<=first_token<=0xffffffff-216:raise ValueError('invalid/exhausted download token range')
+    if type(first_token) is not int or not 1<=first_token<=0xffffffff-((MAX_WORDS+4)//5+2):raise ValueError('invalid/exhausted download token range')
     token=first_token
     def send(op,revision=0,index=0):
         nonlocal token

@@ -2,6 +2,10 @@ import ctypes as ct
 from pathlib import Path
 import sys
 import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from qualify_chain import Qualification
@@ -39,7 +43,7 @@ class QualificationTests(unittest.TestCase):
     def test_final_stage_fault_counter_saturates_and_transition_completes(self):
         c=self.lib;self.q.setup(0,['gain']);c.fx_set(0,0,0,4.);self.process([0.]*5000)
         c.qa_saturate_faults(0)
-        types=(ct.c_uint*6)(0,255,255,255,255,255);order=(ct.c_uint*6)(*range(6))
+        types=(ct.c_uint*L.N)(*L.slots(0,255,255,255,255,255));order=(ct.c_uint*L.N)(*range(L.N))
         self.assertEqual(c.fx_request(0,types,order,0),1)
         self.assertEqual(self.process([8.]*256),[0.]*256)
         self.assertEqual(c.fx_phase(0),0);self.assertEqual(c.fx_faults(0),0xffffffff)

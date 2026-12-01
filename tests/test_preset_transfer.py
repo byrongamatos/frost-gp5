@@ -8,6 +8,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
 from preset_wire import request,decode,checksum,packet_plan,snapshot_words,WORDS,STATUS,BEGIN,WRITE,COMMIT,ABORT
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 
 def body():
     # Fully explicit five-effect snapshot with a real512-tap synthetic asset.
@@ -15,7 +17,7 @@ def body():
     p=[.8,0,0,20.,.3,.2,.8,.6,.25,1.,0,0,.8,.5,.3,0,0,0]
     bits=[struct.unpack('<I',struct.pack('<f',v))[0] for v in p]
     ir=[.7]+[.0001*(-1 if i&1 else 1) for i in range(1,512)]
-    return [1,44100,2]+types+order+enabled+policy+bits+[512,0]+[struct.unpack('<I',struct.pack('<f',v))[0] for v in ir]+[0]*512
+    return L.from_six([1,44100,2]+types+order+enabled+policy+bits+[512,0]+[struct.unpack('<I',struct.pack('<f',v))[0] for v in ir]+[0]*512)
 
 class PresetTransferTests(unittest.TestCase):
     @classmethod
@@ -48,7 +50,7 @@ class PresetTransferTests(unittest.TestCase):
     def test_full_transfer_keeps_live_state_until_silent_commit(self):
         c=self.lib;self.assertEqual(len(self.words),WORDS);self.assertEqual(c.transfer_bytes(),356)
         self.upload();self.assertEqual(c.protocol_revision(),1)
-        self.assertEqual([c.transfer_type(i) for i in range(6)],[0,1,2,3,255,255])
+        self.assertEqual([c.transfer_type(i) for i in range(L.N)],list(L.slots(0,1,2,3)))
         packet=self.packet(COMMIT,index=WORDS,data=[self.crc]);r=self.send(packet)
         self.assertEqual((r['status'],r['revision'],r['state'],r['phase']),(15,2,2,1))
         self.audio(127);self.assertEqual(c.transfer_type(1),1)
@@ -76,7 +78,7 @@ class PresetTransferTests(unittest.TestCase):
         for i in range(0,WORDS,5):self.send(self.packet(WRITE,index=i,data=self.words[i:i+5]))
         self.assertEqual(self.send(self.packet(COMMIT,index=WORDS,data=[self.crc^1]))['status'],17)
         self.assertEqual(c.transfer_phase(),0);self.assertEqual(c.protocol_revision(),1)
-        c.protocol_init();self.token=0;self.words[27]=0x7fc00000;self.crc=checksum(self.words);self.upload()
+        c.protocol_init();self.token=0;self.words[L.at(27)]=0x7fc00000;self.crc=checksum(self.words);self.upload()
         self.assertEqual(self.send(self.packet(COMMIT,index=WORDS,data=[self.crc]))['status'],13)
         self.assertEqual(c.transfer_type(1),1);self.assertEqual(c.protocol_revision(),1)
     def test_revision_intervention_invalidates_upload_and_evicts_commit_receipt(self):
@@ -111,10 +113,11 @@ class PresetTransferTests(unittest.TestCase):
         r=self.send(self.packet(STATUS,session=0,revision=0));self.assertEqual((r['state'],r['next_word'],r['revision']),(0,0,1))
     def test_last_padding_checksum_mismatch_and_noncontiguous_old_write(self):
         self.begin(crc=self.crc^1)
-        for i in range(0,1070,5):self.send(self.packet(WRITE,index=i,data=self.words[i:i+5]))
-        p=self.packet(WRITE,index=1070,data=[self.words[-1],1])
-        self.assertEqual(self.send(p)['status'],2);self.assertEqual(self.lib.transfer_next(),1070)
-        self.send(self.packet(WRITE,index=1070,data=[self.words[-1]]))
+        last=(WORDS-1)//5*5   # the final, short chunk (1070 for six slots)
+        for i in range(0,last,5):self.send(self.packet(WRITE,index=i,data=self.words[i:i+5]))
+        p=self.packet(WRITE,index=last,data=self.words[last:]+[1])
+        self.assertEqual(self.send(p)['status'],2);self.assertEqual(self.lib.transfer_next(),last)
+        self.send(self.packet(WRITE,index=last,data=self.words[last:]))
         self.assertEqual(self.send(self.packet(COMMIT,index=WORDS,data=[self.crc^1]))['status'],17)
         self.assertEqual(self.send(self.packet(WRITE,index=0,data=self.words[:5]))['status'],19)
         self.assertEqual(self.lib.protocol_revision(),1)
@@ -125,8 +128,8 @@ class PresetTransferTests(unittest.TestCase):
             parameters={'LEVEL':.8 if i==1 else 1.25} if i in (1,4) else {}))
         p=Preset(dict(slots=slots,order=[4,1,0,2,3,5],pre_count=1),
             {1:tuple([.7]+[.0001]*511),4:tuple([.5]+[-.0002]*511)})
-        plan=list(packet_plan(p,1,1));self.assertEqual(len(plan),217)
-        self.assertEqual(len(snapshot_words(p)),1071)
+        plan=list(packet_plan(p,1,1));self.assertEqual(len(plan),L.reads(L.PRESET_WORDS))
+        self.assertEqual(len(snapshot_words(p)),L.PRESET_WORDS)
         for packet in plan:self.assertIn(self.send(packet)['status'],(0,15))
         self.audio(256)
         self.assertEqual(self.lib.transfer_ir_taps(1),512);self.assertEqual(self.lib.transfer_ir_taps(4),512)

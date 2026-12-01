@@ -8,6 +8,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 
 GAIN,GATE,EQ,IR,OD,DELAY,CHORUS,FLANGER,REVERB=range(9);EMPTY=255
 
@@ -23,7 +25,7 @@ class StageMajorTests(unittest.TestCase):
         a=(ct.c_float*len(values))(*values)
         self.assertEqual(self.c.sm_block(a,len(values),amp,inplace),1,'stage-major output diverged')
     def route(self,types,order=(0,1,2,3,4,5),pre=6):
-        r=self.c.sm_route((ct.c_uint*6)(*types),(ct.c_uint*6)(*order),pre);self.assertNotEqual(r,99);return r
+        r=self.c.sm_route((ct.c_uint*L.N)(*L.slots(*types)),(ct.c_uint*L.N)(*L.ext_order(order)),pre);self.assertNotEqual(r,99);return r
     def signal(self,rng,n,t):
         return [0.4*math.sin(0.031*(t+i))+0.2*math.sin(0.27*(t+i))+0.05*(rng.random()-0.5) for i in range(n)]
     def settle(self,rng,t):

@@ -17,6 +17,8 @@ def half(v):
     return struct.unpack('<e',struct.pack('<e',v))[0]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 from chain_wav import run
 
 class DelayTests(unittest.TestCase):
@@ -115,12 +117,12 @@ class DelayTests(unittest.TestCase):
         self.assertEqual(c.dl_bind(0),1);self.assertEqual(self.configure(0,[5]),1)
         self.assertEqual(c.dl_unbind(0),0) # cannot detach active workspace
         self.assertEqual(self.configure(0,[5,5]),0)
-        self.assertEqual([c.fx_type(0,i) for i in range(6)],[5,255,255,255,255,255])
+        self.assertEqual([c.fx_type(0,i) for i in range(L.N)],list(L.slots(5)))
         for p,v in enumerate((250.,.35,.3)):self.assertAlmostEqual(c.fx_target(0,0,p),v,places=6)
         for p,v in ((0,0.),(0,501.),(1,.951),(2,1.01),(1,float('inf'))):self.assertEqual(c.fx_set(0,0,p,v),0)
         self.process(0,[0.]);self.assertEqual(c.dl_bind(0),0)
-        types=[5,5,255,255,255,255]
-        self.assertEqual(c.fx_request(0,self.array(types),self.array(list(range(6))),3),0)
+        types=list(L.slots(5,5))
+        self.assertEqual(c.fx_request(0,self.array(types),self.array(list(range(L.N))),3),0)
         self.assertEqual(c.fx_phase(0),0)
     def test_chain_isolation_chunk_inplace_and_nonfinite_recovery(self):
         c=self.lib
@@ -144,8 +146,8 @@ class DelayTests(unittest.TestCase):
         self.process(0,[.3]*1000);self.assertEqual(c.dl_valid(0),0)
         c.fx_enable(0,0,1);self.assertEqual(self.process(0,[0.]*15000),[0.]*15000)
         self.process(0,[.2]*1000)
-        types=[0,255,255,255,5,255]
-        self.assertEqual(c.fx_request(0,self.array(types),self.array(list(range(6))),3),1)
+        types=list(L.slots(0,255,255,255,5))
+        self.assertEqual(c.fx_request(0,self.array(types),self.array(list(range(L.N))),3),1)
         self.process(0,[0.]*256)
         self.assertEqual(c.fx_type(0,4),5);self.assertEqual(c.fx_enabled(0,4),0)
         self.assertEqual(c.fx_target(0,4,0),250.)

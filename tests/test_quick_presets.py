@@ -45,7 +45,7 @@ class QuickPresetTests(unittest.TestCase):
     def test_all_factory_presets_exact_and_no_post_recall_ir_transfer(self):
         c=self.lib;rows=[];rejections=c.qp_rejected()
         for i in range(20):
-            c.qp_reset_trace();ticks=self.load(i);b=(ct.c_uint8*264)();c.qp_record(i,b);record=bytes(b)
+            c.qp_reset_trace();ticks=self.load(i);b=(ct.c_uint8*400)();c.qp_record(i,b);record=bytes(b)
             self.assertEqual(c.qp_count(0),1);self.assertEqual(c.qp_count(2),0);self.assertEqual(c.qp_count(3),0)
             self.assertEqual(c.qp_rejected(),rejections)
             self.assertLessEqual(ticks,12)

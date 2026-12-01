@@ -13,6 +13,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 
 FS=44100
 EMPTY=255
@@ -323,11 +325,11 @@ class LibraryTests(unittest.TestCase):
         self.chain([CE2,EMPTY],c=0);again=self.run_(x,c=0);self.assertEqual(solo,again)
     def test_live_route_swap_keeps_classes_exclusive(self):
         c=self.c;self.chain([0,1,2,3,CE2,EMPTY])
-        types=(ct.c_uint*6)(0,1,2,3,VB2,POG);order=(ct.c_uint*6)(*range(6))
+        types=(ct.c_uint*L.N)(*L.slots(0,1,2,3,VB2,POG));order=(ct.c_uint*L.N)(*range(L.N))
         self.assertEqual(c.lib_route(0,types,order,6),1);self.run_([0.]*512)
         self.assertEqual([c.lib_type(0,i) for i in range(6)],[0,1,2,3,VB2,POG])
         self.assertNotEqual(c.lib_workspace_ptr(0,4),c.lib_workspace_ptr(0,5))
-        bad=(ct.c_uint*6)(CE2,1,2,3,VB2,POG);self.assertEqual(c.lib_route(0,bad,order,6),0)
+        bad=(ct.c_uint*L.N)(*L.slots(CE2,1,2,3,VB2,POG));self.assertEqual(c.lib_route(0,bad,order,6),0)
     def test_block_partition_and_reference_identity_for_every_model(self):
         x=pluck(4096)+[2.*math.sin(i*.01) for i in range(2048)]
         for t in range(9,34):
@@ -339,12 +341,12 @@ class LibraryTests(unittest.TestCase):
     def test_route_fades_stage_major_match_reference_for_every_model(self):
         """Live type changes fade out/commit/fade in on 64-sample blocks for
         every model; guarded output must equal the per-sample reference."""
-        x=pluck(4096);order=(ct.c_uint*6)(*range(6))
+        x=pluck(4096);order=(ct.c_uint*L.N)(*range(L.N))
         for t in range(9,34):
             outs=[]
             for reference in (False,True):
                 self.chain([0,1,2,3,EMPTY,EMPTY]);self.run_(x[:640],reference=reference)
-                route=(ct.c_uint*6)(0,1,2,3,t,EMPTY);self.assertEqual(self.c.lib_route(0,route,order,6),1)
+                route=(ct.c_uint*L.N)(*L.slots(0,1,2,3,t,EMPTY));self.assertEqual(self.c.lib_route(0,route,order,6),1)
                 y=self.run_(x[640:640+512],reference=reference);self.assertEqual(self.c.lib_transition(0),0)
                 self.assertEqual(self.c.lib_enable(0,4,1),1);y+=self.run_(x[1152:],reference=reference)
                 outs.append(y)
@@ -376,26 +378,27 @@ class LibraryTests(unittest.TestCase):
         from preset_download import request as down,decode as down_decode
         c=self.c;self.chain([0,1,2,3,EMPTY,EMPTY])
         x=lambda p:ct.string_at(c.lib_download(0,p,len(p)),48)
-        d=down_decode(x(down(1,0)));self.assertEqual(d['data'][1],1071)
+        d=down_decode(x(down(1,0)));self.assertEqual(d['data'][1],L.PRESET_WORDS)
         self.chain([GE7,RV6,TS,3,EMPTY,EMPTY],params={0:{0:4.5,7:-2.},1:{3:4.},2:{3:1.}})
-        d=down_decode(x(down(2,0)));self.assertEqual(d['data'][1],1101);rev=d['revision'];words=[]
-        for i in range(0,1101,5):words+=list(down_decode(x(down(3+i,1,rev,i)))['data'][:min(5,1101-i)])
+        d=down_decode(x(down(2,0)));self.assertEqual(d['data'][1],L.PRESET_MAX_WORDS);rev=d['revision'];words=[]
+        for i in range(0,L.PRESET_MAX_WORDS,5):words+=list(down_decode(x(down(3+i,1,rev,i)))['data'][:min(5,L.PRESET_MAX_WORDS-i)])
         self.assertEqual(checksum(words),d['data'][0]);self.assertEqual(words[0],2)
         # Upload the same version-2 body into a legacy-routed second fixture.
         self.chain([0,1,2,3,EMPTY,EMPTY],c=1);u=lambda p:up_decode(ct.string_at(c.lib_upload(1,p,len(p)),48))
         crc=checksum(words);self.assertEqual(u(up(1,BEGIN,1,1,data=[crc]))['status'],0)
-        for n,i in enumerate(range(0,1101,5)):self.assertEqual(u(up(2+n,WRITE,1,1,i,words[i:i+5]))['status'],0)
-        self.assertEqual(u(up(1000,COMMIT,1,1,1071,[crc]))['status'],18) # v2 body must commit at 1101
-        self.assertEqual(u(up(1001,COMMIT,1,1,1101,[crc]))['status'],15);self.run_([0.]*512,c=1)
+        for n,i in enumerate(range(0,L.PRESET_MAX_WORDS,5)):self.assertEqual(u(up(2+n,WRITE,1,1,i,words[i:i+5]))['status'],0)
+        self.assertEqual(u(up(1000,COMMIT,1,1,L.PRESET_WORDS,[crc]))['status'],18) # v2 body must commit at L.PRESET_MAX_WORDS
+        self.assertEqual(u(up(1001,COMMIT,1,1,L.PRESET_MAX_WORDS,[crc]))['status'],15);self.run_([0.]*512,c=1)
         self.assertEqual([c.lib_type(1,i) for i in range(3)],[GE7,RV6,TS]);self.assertEqual(c.lib_target(1,0,7),-2.)
         # A later version-1 upload clears the appended staging words.
         v1=[1,44100,6,0,1,2,3,255,255]+list(range(6))+[1,1,1,1,0,0]+[0]*6
         v1+=[struct.unpack('<I',struct.pack('<f',v))[0] for v in (1.,0.,0.,.001,0.,0.,1.,1.,1.,1.,0.,0.)]+[0]*6+[1,0]+[0x3f800000]+[0]*1023
-        self.assertEqual(len(v1),1071);crc=checksum(v1);rev=c.lib_revision(1)
+        v1=L.from_six(v1)
+        self.assertEqual(len(v1),L.PRESET_WORDS);crc=checksum(v1);rev=c.lib_revision(1)
         self.assertEqual(u(up(2000,BEGIN,2,rev,data=[crc]))['status'],0)
-        for n,i in enumerate(range(0,1071,5)):self.assertEqual(u(up(2001+n,WRITE,2,rev,i,v1[i:i+5]))['status'],0)
-        self.assertEqual(u(up(2001+n+1,WRITE,2,rev,1071,[0]))['status'],19) # no words past a v1 body
-        self.assertEqual(u(up(2300,COMMIT,2,rev,1071,[crc]))['status'],15)
+        for n,i in enumerate(range(0,L.PRESET_WORDS,5)):self.assertEqual(u(up(2001+n,WRITE,2,rev,i,v1[i:i+5]))['status'],0)
+        self.assertEqual(u(up(2001+n+1,WRITE,2,rev,L.PRESET_WORDS,[0]))['status'],19) # no words past a v1 body
+        self.assertEqual(u(up(2300,COMMIT,2,rev,L.PRESET_WORDS,[crc]))['status'],15)
     def test_slot_protocol_windows_retries_and_malformed(self):
         c=self.c;self.chain([GE7,0,EMPTY])
         def slot(version,id,op,rev,s,t,p,value):

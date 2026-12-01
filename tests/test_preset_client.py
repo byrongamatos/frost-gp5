@@ -8,6 +8,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 from preset_wire import request,checksum,BEGIN,WRITE,COMMIT,STATUS
 
 def bits(x):return struct.unpack('<I',struct.pack('<f',x))[0]
@@ -34,7 +36,7 @@ class PresetClientTests(unittest.TestCase):
         self.fail(f'expected state {state}, got {self.lib.ge_preset_state()}')
     def wire(self,p):
         a=(ct.c_uint8*len(p))(*p);self.assertEqual(self.lib.ge_wire(int.from_bytes(p[:2],'little'),a,len(p)),1)
-    def words(self,profile):return [self.lib.ge_bank_word(profile,i) for i in range(1071)]
+    def words(self,profile):return [self.lib.ge_bank_word(profile,i) for i in range(L.PRESET_WORDS)]
     def prepared(self):return tuple(self.lib.ge_prepared_word(i) for i in range(12))
     def test_chain_too_big_refuses_route_and_preset(self):
         """32h: the DSP refuses a route or preset whose effects do not fit its
@@ -97,11 +99,11 @@ class PresetClientTests(unittest.TestCase):
         import json
         c=self.lib;c.ge_load_estimate.argtypes=[ct.POINTER(ct.c_uint)]
         def est(types):
-            a=(ct.c_uint*6)(*(list(types)+[255]*(6-len(types))));return c.ge_load_estimate(a)
+            a=(ct.c_uint*L.N)(*(list(types)+[255]*(L.N-len(types))));return c.ge_load_estimate(a)
         c.ge_load_estimate_modes.argtypes=[ct.POINTER(ct.c_uint),ct.POINTER(ct.c_uint)]
         def est_modes(chain):
-            t=[b['type'] for b in chain]+[255]*(6-len(chain));m=[int(b['params'].get('MODE',1)) if b['type']==19 else 255 for b in chain]+[255]*(6-len(chain))
-            return c.ge_load_estimate_modes((ct.c_uint*6)(*t),(ct.c_uint*6)(*m))
+            t=[b['type'] for b in chain]+[255]*(L.N-len(chain));m=[int(b['params'].get('MODE',1)) if b['type']==19 else 255 for b in chain]+[255]*(L.N-len(chain))
+            return c.ge_load_estimate_modes((ct.c_uint*L.N)(*t),(ct.c_uint*L.N)(*m))
         budget=c.ge_load_default()
         self.assertLessEqual(est([30,45,3,20]),budget)
         self.assertGreater(est([33,28,13,45]),budget)
@@ -156,13 +158,13 @@ class PresetClientTests(unittest.TestCase):
     def test_bank_words_have_explicit_canonical_unused_fields(self):
         for p in range(3):
             w=self.words(p)
-            self.assertEqual(w[:2],[1,44100]);self.assertEqual(w[9:15],list(range(6)))
-            self.assertEqual(w[45:51],[4,0,bits(.5),bits(.25),bits(.125),bits(.0625)])
-            self.assertEqual(w[51:],[0]*1020)
-            self.assertEqual(w[27],bits(.75));self.assertNotEqual(checksum(w),0)
+            self.assertEqual(w[:2],[1,44100]);self.assertEqual(w[L.PW_ORDER:L.PW_ENABLED],list(range(L.N)))
+            self.assertEqual(w[L.PW_TAPS:L.PW_IR+4],[4,0,bits(.5),bits(.25),bits(.125),bits(.0625)])
+            self.assertEqual(w[L.PW_IR+4:],[0]*1020)
+            self.assertEqual(w[L.PW_PARAMS],bits(.75));self.assertNotEqual(checksum(w),0)
     def test_no_live_mutation_before_commit_and_completion_waits_for_audio(self):
         c=self.lib;self.assertEqual(c.ge_preset_start(1),1);self.until(5)
-        self.assertEqual(c.ge_transfer_next(),1071);self.assertEqual(c.ge_actual_revision(),1)
+        self.assertEqual(c.ge_transfer_next(),L.PRESET_WORDS);self.assertEqual(c.ge_actual_revision(),1)
         self.assertEqual(c.ge_actual_type(1),1);self.assertFalse(c.ge_ready())
         self.assertEqual(c.ge_prepare(),48);self.assertEqual(self.prepared()[3],COMMIT);c.ge_deliver()
         self.assertEqual(c.ge_actual_revision(),2);self.assertEqual(c.ge_actual_type(1),1)
@@ -229,9 +231,9 @@ class PresetClientTests(unittest.TestCase):
     def test_discovery_waits_for_foreign_accepted_recall_without_aborting_it(self):
         c=self.lib;w=self.words(0);crc=checksum(w);token=9000
         self.wire(request(token,BEGIN,session=8,revision=1,data=[crc]))
-        for i in range(0,1071,5):
+        for i in range(0,L.PRESET_WORDS,5):
             token+=1;self.wire(request(token,WRITE,session=8,revision=1,index=i,data=w[i:i+5]))
-        token+=1;self.wire(request(token,COMMIT,session=8,revision=1,index=1071,data=[crc]))
+        token+=1;self.wire(request(token,COMMIT,session=8,revision=1,index=L.PRESET_WORDS,data=[crc]))
         self.assertEqual(c.ge_preset_start(1),1)
         c.ge_prepare();c.ge_deliver();self.assertEqual(c.ge_preset_state(),1)
         self.assertEqual(c.ge_actual_revision(),2);self.assertEqual(c.ge_transition(),1)

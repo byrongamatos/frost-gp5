@@ -7,6 +7,8 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 CMD=0x7f40
 UNUSED=0xffffffff
 EMPTY=255
@@ -111,7 +113,7 @@ class SlotProtocolTests(unittest.TestCase):
         self.assertEqual(self.write(id=10,revision=3,value=bits(1.75))['status'],OK)
     def test_rejects_invalid_edits_atomically(self):
         invalid=[(dict(version=3),BAD_VERSION),(dict(id=0),BAD_ID),(dict(op=99),BAD_OP),
-            (dict(slot=6),BAD_SLOT),(dict(slot=UNUSED),BAD_SLOT),(dict(revision=0),STALE),
+            (dict(slot=L.N),BAD_SLOT),(dict(slot=UNUSED),BAD_SLOT),(dict(revision=0),STALE),
             (dict(type=1),WRONG_TYPE),(dict(type=99),WRONG_TYPE),(dict(slot=4),WRONG_TYPE),
             (dict(parameter=3),BAD_PARAMETER),(dict(parameter=UNUSED),BAD_PARAMETER),
             (dict(value=bits(-.1)),BAD_VALUE),(dict(value=bits(4.1)),BAD_VALUE),
@@ -195,7 +197,7 @@ class SlotProtocolTests(unittest.TestCase):
     def test_native_route_reserves_revision_and_blocks_torn_snapshots(self):
         payload=request(id=7,op=PARAMETER,revision=1,type=0,parameter=0,value=bits(2.))
         self.send(payload)
-        types=(ct.c_uint*6)(2,1,2,3,EMPTY,EMPTY);order=(ct.c_uint*6)(*range(6))
+        types=(ct.c_uint*L.N)(*L.slots(2,1,2,3,EMPTY,EMPTY));order=(ct.c_uint*L.N)(*range(L.N))
         self.assertEqual(self.lib.protocol_route(types,order,2,2),OK)
         self.assertEqual(self.lib.protocol_revision(),3)
         self.assertEqual(self.snapshot()['status'],BUSY)
@@ -216,7 +218,7 @@ class SlotProtocolTests(unittest.TestCase):
     def test_invalid_native_route_preserves_revision_and_replay(self):
         payload=request(id=7,op=PARAMETER,revision=1,type=0,parameter=0,value=bits(2.))
         self.send(payload)
-        types=(ct.c_uint*6)(0,1,2,3,EMPTY,EMPTY);bad_order=(ct.c_uint*6)(0,0,2,3,4,5)
+        types=(ct.c_uint*L.N)(*L.slots(0,1,2,3,EMPTY,EMPTY));bad_order=(ct.c_uint*L.N)(*L.ext_order((0,0,2,3,4,5)))
         self.assertEqual(self.lib.protocol_route(types,bad_order,3,2),BAD_ROUTE)
         self.assertEqual(self.lib.protocol_route(types,bad_order,3,1),STALE)
         self.assertEqual(self.lib.protocol_revision(),2)

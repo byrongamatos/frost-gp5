@@ -7,6 +7,8 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 F64=ct.c_float*64
 def cab(taps=512,seed=3):
     r=random.Random(seed);h=[r.gauss(0,1)*math.exp(-i/60.0) for i in range(taps)]
@@ -106,7 +108,7 @@ class IrLinkTests(unittest.TestCase):
     def test_route_commit_runs_in_its_own_silent_block(self):
         c=self.setup();c.ln_commit_alone(1);x=tone(64*40)
         self.run_blocks(x[:64*10])
-        types=(ct.c_uint*6)(3,1,255,255,255,255);self.assertEqual(c.ln_route(types),1)
+        types=(ct.c_uint*L.N)(*L.slots(3,1,255,255,255,255));self.assertEqual(c.ln_route(types),1)
         seen=[]
         for b in range(10,40):
             o=F64();c.ln_block(F64(*x[64*b:64*b+64]),o);seen.append((c.ln_transition(),max(abs(v) for v in o)))
@@ -178,7 +180,7 @@ class RequiredRemoteTests(unittest.TestCase):
 
     def test_silent_commit_block_starts_exchange_before_route_commit(self):
         c=self.setup();self.run_blocks([],blocks=700);c.ln_commit_alone(1)
-        types=(ct.c_uint*6)(3,1,255,255,255,255);self.assertEqual(c.ln_route(types),1)
+        types=(ct.c_uint*L.N)(*L.slots(3,1,255,255,255,255));self.assertEqual(c.ln_route(types),1)
         for _ in range(20):
             if c.ln_transition()==3:break
             self.run_blocks([],blocks=1)
@@ -205,7 +207,7 @@ class RequiredRemoteTests(unittest.TestCase):
         c=self.setup();self.run_blocks([],blocks=700)
         self.assertEqual(c.ln_begin_without_ir(0),0)
     def test_empty_chain_also_starts_exchange_early(self):
-        c=self.setup();types=(ct.c_uint*6)(*([255]*6))
+        c=self.setup();types=(ct.c_uint*L.N)(*([255]*L.N))
         self.assertEqual(c.ln_route(types),1);self.run_blocks([],blocks=700)
         self.assertEqual(c.ln_begin_without_ir(0),1)
         self.assertEqual(c.ln_end_without_ir(),0)

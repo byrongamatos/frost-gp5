@@ -10,6 +10,8 @@ import wave
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from host import build
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import frost_layout as L
 from chain_wav import run
 f32=lambda x:ct.c_float(x).value
 LENGTHS=(1009,1153,1289,1423,149,211)
@@ -29,7 +31,9 @@ class ReverbTests(unittest.TestCase):
         for c in (0,1):self.lib.fx_init(c);self.lib.rv_poison(c);self.lib.rv_reset(c)
     def array(self,v):return (ct.c_uint*len(v))(*v)
     def configure(self,c,types):return self.lib.fx_configure(c,self.array(types),len(types))
-    def route(self,c,types,order=None):return self.lib.fx_request(c,self.array(types),self.array(order or list(range(6))),3)
+    def route(self,c,types,order=None):
+        order=list(order or range(6));types=L.slots(*types) if len(types)==6 else types;order=L.ext_order(order) if len(order)==6 else order
+        return self.lib.fx_request(c,self.array(types),self.array(order),3)
     def process(self,c,x,inplace=False):
         a=(ct.c_float*len(x))(*x);b=(ct.c_float*len(x))()
         if inplace:self.lib.fx_inplace(c,a,len(x));return list(a)

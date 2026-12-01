@@ -30,7 +30,7 @@ class FlashPresetTests(unittest.TestCase):
     def host(self,q):
         a=(ct.c_uint8*len(q))(*q);o=(ct.c_uint8*100)();n=self.lib.ge_host(a,len(q),o);return bytes(o[:n]) if n else None
     def record(self,i):
-        b=(ct.c_uint8*264)();n=self.lib.ge_preset_record(i,b);return bytes(b) if n else None
+        b=(ct.c_uint8*400)();n=self.lib.ge_preset_record(i,b);return bytes(b) if n else None
     def open_presets(self):
         c=self.lib;c.ge_press();c.ge_turn(-1);c.ge_press();self.assertEqual(c.ge_view(),PRESETS)
     def chain(self):

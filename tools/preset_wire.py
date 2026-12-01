@@ -5,8 +5,9 @@ private/. One outstanding mutation, exact-byte retries, shared mutation owner.
 """
 import binascii
 import struct
-WORDS=1071 # version-1 body (original nine types, three parameters)
-MAX_WORDS=1101 # version-2 body: version-1 words + parameters 3..7 per slot
+import slot_layout as L
+WORDS=L.PRESET_WORDS # version-1 body (original nine types, three parameters): 1071 for six slots
+MAX_WORDS=L.PRESET_MAX_WORDS # version-2 body: version-1 words + parameters 3..7 per slot: 1101 for six
 def words_for(version):return MAX_WORDS if version==2 else WORDS
 STATUS,BEGIN,WRITE,COMMIT,ABORT=range(5)
 
@@ -17,12 +18,14 @@ def snapshot_words(preset):
     d=preset.data;slots=d['slots']
     version=2 if any(TYPES[s['type']] not in (255,) and TYPES[s['type']]>=9 for s in slots) else 1
     values=[version,44100,d['pre_count']]
-    values += [TYPES[s['type']] for s in slots]+d['order']
-    values += [int(s['enabled']) for s in slots]+[int(s['bypass']=='cut') for s in slots]
+    extra=L.N-len(slots)   # a six-slot preset in a nine-slot firmware: EMPTY slots, in place
+    values += [TYPES[s['type']] for s in slots]+[255]*extra+list(d['order'])+list(range(len(slots),L.N))
+    values += [int(s['enabled']) for s in slots]+[0]*extra+[int(s['bypass']=='cut') for s in slots]+[0]*extra
     extension=[]
     for s in slots:
         p=list(s['parameters'].values());values += [bits(v) for v in p[:3]]+[0]*(3-len(p[:3]))
         extension += [bits(v) for v in p[3:]]+[0]*(5-len(p[3:]))
+    values += [0]*(3*extra);extension += [0]*(5*extra)
     irs=[]
     for s in slots:
         if s['type']=='ir':irs.append(list(preset.assets.get(s['id'],(1.,))))
