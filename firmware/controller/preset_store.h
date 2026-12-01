@@ -101,17 +101,17 @@ static int store_record_to_words(const uint8_t *rec,uint32_t *w)
     for(i=0;i<FROST_SLOT_COUNT;++i){
         const uint8_t *s=rec+32+36*i;unsigned type=s[0];const FrostControlEffect *d=type==FROST_EMPTY?0:frost_control_find(type);
         if(type!=FROST_EMPTY && !d)type=FROST_EMPTY;
-        w[3+i]=type;w[9+i]=rec[21+i]<FROST_SLOT_COUNT?rec[21+i]:i;
-        w[15+i]=type==FROST_EMPTY?0:s[1]&1u;w[21+i]=s[2]>1u?0:s[2];
+        w[FROST_PW_TYPES+i]=type;w[FROST_PW_ORDER+i]=rec[21+i]<FROST_SLOT_COUNT?rec[21+i]:i;
+        w[FROST_PW_ENABLED+i]=type==FROST_EMPTY?0:s[1]&1u;w[FROST_PW_BYPASS+i]=s[2]>1u?0:s[2];
         for(j=0;d && j<d->count && j<FROST_PARAMETERS;++j){
             v.u=j<s[3]?frost_wire_get32(s+4+4*j):0;
             if(j>=s[3] || !(v.f>=d->dsp[j].minimum && v.f<=d->dsp[j].maximum))v.f=d->dsp[j].initial;
-            if(j<3)w[27+3*i+j]=v.u;else w[47+5*i+(j-3)]=v.u;
+            if(j<3)w[FROST_PW_PARAMS+3*i+j]=v.u;else w[FROST_PW_IR+5*i+(j-3)]=v.u;
         }
     }
     {   /* the order must be a permutation; otherwise fall back to slot order */
-        unsigned m=0;for(i=0;i<FROST_SLOT_COUNT;++i)m|=1u<<w[9+i];
-        if(m!=(1u<<FROST_SLOT_COUNT)-1u)for(i=0;i<FROST_SLOT_COUNT;++i)w[9+i]=i;
+        unsigned m=0;for(i=0;i<FROST_SLOT_COUNT;++i)m|=1u<<w[FROST_PW_ORDER+i];
+        if(m!=(1u<<FROST_SLOT_COUNT)-1u)for(i=0;i<FROST_SLOT_COUNT;++i)w[FROST_PW_ORDER+i]=i;
     }
     return 1;
 }
@@ -122,11 +122,11 @@ static void store_words_to_record(const uint32_t *w,const char *name,const uint1
     for(i=0;i<FROST_PST_BYTES;++i)rec[i]=0;
     rec[0]=0x46;rec[1]=0x50;rec[2]=1;rec[3]=0;
     for(i=0;i<16u && name[i];++i)rec[4+i]=(uint8_t)name[i];
-    rec[20]=(uint8_t)w[2];for(i=0;i<FROST_SLOT_COUNT;++i)rec[21+i]=(uint8_t)w[9+i];
+    rec[20]=(uint8_t)w[2];for(i=0;i<FROST_SLOT_COUNT;++i)rec[21+i]=(uint8_t)w[FROST_PW_ORDER+i];
     for(i=0;i<FROST_SLOT_COUNT;++i){
-        uint8_t *s=rec+32+36*i;unsigned type=w[3+i];const FrostControlEffect *d=type==FROST_EMPTY?0:frost_control_find(type);
-        s[0]=(uint8_t)type;s[1]=(uint8_t)w[15+i];s[2]=(uint8_t)w[21+i];s[3]=(uint8_t)(d?d->count:0);
-        for(j=0;d && j<d->count && j<FROST_PARAMETERS;++j)frost_wire_put32(s+4+4*j,j<3?w[27+3*i+j]:w[47+5*i+(j-3)]);
+        uint8_t *s=rec+32+36*i;unsigned type=w[FROST_PW_TYPES+i];const FrostControlEffect *d=type==FROST_EMPTY?0:frost_control_find(type);
+        s[0]=(uint8_t)type;s[1]=(uint8_t)w[FROST_PW_ENABLED+i];s[2]=(uint8_t)w[FROST_PW_BYPASS+i];s[3]=(uint8_t)(d?d->count:0);
+        for(j=0;d && j<d->count && j<FROST_PARAMETERS;++j)frost_wire_put32(s+4+4*j,j<3?w[FROST_PW_PARAMS+3*i+j]:w[FROST_PW_IR+5*i+(j-3)]);
     }
     for(i=0;i<2u;++i){rec[248+2*i]=(uint8_t)ir_refs[i];rec[249+2*i]=(uint8_t)(ir_refs[i]>>8);}
     frost_wire_put32(rec+FROST_PST_BYTES-4u,store_crc_ram(rec,FROST_PST_BYTES-4u));

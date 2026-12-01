@@ -76,8 +76,9 @@ FROST_META_INLINE unsigned frost_type_is_reverb(unsigned type)
 /* Defaults are a preset contract, not the number of registered effect types. */
 static inline unsigned frost_default_type(unsigned slot)
 {
-    static const unsigned types[FROST_SLOT_COUNT]={FROST_GAIN,FROST_GATE,FROST_EQ,FROST_IR,FROST_EMPTY,FROST_EMPTY};
-    return slot<FROST_SLOT_COUNT?types[slot]:FROST_EMPTY;
+    /* Slots 4.. are EMPTY (a zero-filled tail would be GAIN). */
+    static const unsigned types[4]={FROST_GAIN,FROST_GATE,FROST_EQ,FROST_IR};
+    return slot<4u?types[slot]:FROST_EMPTY;
 }
 typedef struct {
     const char *name;

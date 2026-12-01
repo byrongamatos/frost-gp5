@@ -50,19 +50,22 @@ FROST_COLD static unsigned quick_preset_apply(FrostPresetTransfer *t,FrostSlotPr
         return FROST_SLOT_REPLAYED;
     }
     if(n==12u)return FROST_SLOT_BAD_REQUEST_ID;
-    if(n<FROST_QUICK_HEADER || n>FROST_QUICK_MAX_BYTES || q[16]>6u || q[19]&0xfcu || (q[20]&0xc0u) || q[21])return FROST_SLOT_BAD_FRAME;
+    if(n<FROST_QUICK_HEADER || n>FROST_QUICK_MAX_BYTES || q[16]>FROST_SLOTS || q[FROST_QUICK_RESERVED_AT])return FROST_SLOT_BAD_FRAME;
+    for(i=FROST_QUICK_ORDER_BITS*FROST_SLOTS;i<8u*FROST_QUICK_ORDER_BYTES;++i)if(q[FROST_QUICK_ORDER_AT+i/8u]&(1u<<(i%8u)))return FROST_SLOT_BAD_FRAME;
+    for(i=FROST_SLOTS;i<8u*FROST_QUICK_MASK_BYTES;++i)if(q[FROST_QUICK_MASK_AT+i/8u]&(1u<<(i%8u)))return FROST_SLOT_BAD_FRAME;
     if((chain->transition && !(chain->transition==FROST_ROUTE_QUIET && chain->recall_token==token && chain->fade_position>=2u*FROST_SIDE_BLOCK)) || t->state==FROST_TRANSFER_RECEIVING)return FROST_SLOT_BUSY;
     revision=frost_wire_get32(q+12);
     if(revision!=s->revision)return FROST_SLOT_STALE_REVISION;
     if(token<=s->last_write[1] || token<=t->last_request[1])return FROST_SLOT_BAD_REQUEST_ID;
     if(s->revision==UINT32_MAX)return FROST_SLOT_REVISION_EXHAUSTED;
     p->version=FROST_PRESET_VERSION_COMPACT;p->sample_rate=44100;p->pre_count=q[16];
-    order=(unsigned)q[17]|((unsigned)q[18]<<8)|((unsigned)q[19]<<16);
     p->ir_taps[0]=p->ir_taps[1]=0;
     for(i=0;i<FROST_SLOTS;++i){
-        unsigned type=q[22+2*i],flags=q[23+2*i];const FrostEffect *d=type==FROST_EMPTY?0:frost_effect_find(type);
+        unsigned type=q[FROST_QUICK_SLOTS_AT+2*i],flags=q[FROST_QUICK_SLOTS_AT+1+2*i];const FrostEffect *d=type==FROST_EMPTY?0:frost_effect_find(type);
+        {unsigned b=FROST_QUICK_ORDER_BITS*i;order=(unsigned)q[FROST_QUICK_ORDER_AT+b/8u]|((unsigned)q[FROST_QUICK_ORDER_AT+1u+b/8u]<<8);
+         order=(order>>(b%8u))&((1u<<FROST_QUICK_ORDER_BITS)-1u);}
         if((type!=FROST_EMPTY && !d) || flags>3u || (type==FROST_EMPTY && flags&1u))return FROST_SLOT_BAD_ROUTE;
-        p->types[i]=(uint8_t)type;p->order[i]=(uint8_t)((order>>(3*i))&7u);p->enabled[i]=(uint8_t)(flags&1u);p->bypass[i]=(uint8_t)(flags>>1);
+        p->types[i]=(uint8_t)type;p->order[i]=(uint8_t)order;p->enabled[i]=(uint8_t)(flags&1u);p->bypass[i]=(uint8_t)(flags>>1);
         for(j=0;j<FROST_PARAMETERS;++j){
             union{float f;uint32_t u;} v;v.u=0;
             if(d && j<d->parameter_count){
@@ -84,7 +87,7 @@ FROST_COLD static unsigned quick_preset_apply(FrostPresetTransfer *t,FrostSlotPr
      * checks the selected asset and stored CRC; the revision fences that
      * decision against route mutations before this snapshot is accepted. */
     for(i=0,j=0;i<FROST_SLOTS;++i){
-        if(q[20]&(1u<<i)){
+        if(q[FROST_QUICK_MASK_AT+i/8u]&(1u<<(i%8u))){
             const FrostIR *ir;
             if(p->types[i]!=FROST_IR || chain->slots[i].type!=FROST_IR)return FROST_SLOT_BAD_ROUTE;
             ir=chain->slots[i].state.ir;

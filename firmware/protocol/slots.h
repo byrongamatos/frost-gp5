@@ -4,8 +4,10 @@
 #include "sync_wire.h"
 enum { FROST_CACHE_SLOT=1, FROST_CACHE_SETTING, FROST_CACHE_ROUTE, FROST_CACHE_PRESET, FROST_CACHE_POLICY, FROST_CACHE_QUICK };
 #include "engine/chain.h"
+/* Retry receipt: eight words, or a whole route write if that is longer. */
+#define FROST_SLOT_RECEIPT_WORDS (FROST_ROUTE_WRITE_WORDS>8u?FROST_ROUTE_WRITE_WORDS:8u)
 typedef struct {
-    uint32_t revision, last_write[8];
+    uint32_t revision, last_write[FROST_SLOT_RECEIPT_WORDS];
     unsigned cached;
 } FrostSlotProtocol;
 void frost_slots_init(FrostSlotProtocol *s);

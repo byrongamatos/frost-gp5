@@ -3,7 +3,7 @@ import struct
 from load_meter import WINDOWS, BLOCKS
 
 COMMAND = 0x7f3e
-SLOTS = 6
+SLOTS = 6   # the reply length gives the firmware's slot count (6 or 9)
 
 def request(index, token=1):
     if type(index) is not int or not 0 <= index < WINDOWS:
@@ -14,19 +14,20 @@ def request(index, token=1):
 
 def decode(data, index, token=1):
     request(index, token)
-    if len(data) != 84:
+    count = (len(data) - 36) // 8
+    if count not in (6, 9) or len(data) != 36 + 8 * count:
         raise ValueError('invalid slot load reply length')
-    cmd, size, version, actual, status, seq, blocks, profiled, fallback, mask, *slots = struct.unpack('<HH20I', data)
-    if (cmd, size, version, actual) != (COMMAND, 84, 1, token):
+    cmd, size, version, actual, status, seq, blocks, profiled, fallback, mask, *slots = struct.unpack('<HH%dI' % (8 + 2 * count), data)
+    if (cmd, size, version, actual) != (COMMAND, len(data), 1, token):
         raise ValueError('mismatched slot load reply')
     if status == 18:
         if any((seq, blocks, profiled, fallback, mask, *slots)):
             raise ValueError('invalid unavailable reply')
         return dict(index=index, available=False)
-    if status or not seq or blocks != BLOCKS or profiled + fallback > blocks or mask > 63 or (mask and not profiled):
+    if status or not seq or blocks != BLOCKS or profiled + fallback > blocks or mask >= 1 << count or (mask and not profiled):
         raise ValueError('invalid slot load observation')
-    maxima, types = slots[:SLOTS], slots[SLOTS:]
-    for i in range(SLOTS):
+    maxima, types = slots[:count], slots[count:]
+    for i in range(count):
         if not mask & (1 << i) and (maxima[i] or types[i]):
             raise ValueError('unmeasured slot has data')
     return dict(index=index, available=True, seq=seq, blocks=blocks,

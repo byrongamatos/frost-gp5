@@ -26,15 +26,15 @@ static void preset_set_word(FrostPreset *p,unsigned index,uint32_t value)
     if(index==0)p->version=value;
     else if(index==1)p->sample_rate=value;
     else if(index==2)p->pre_count=value;
-    else if(index<9)p->types[index-3]=(uint8_t)value;
-    else if(index<15)p->order[index-9]=(uint8_t)value;
-    else if(index<21)p->enabled[index-15]=(uint8_t)value;
-    else if(index<27)p->bypass[index-21]=(uint8_t)value;
-    else if(index<45)p->parameters[(index-27)/3][(index-27)%3]=bits.f;
-    else if(index<47)p->ir_taps[index-45]=value;
+    else if(index<FROST_PW_ORDER)p->types[index-FROST_PW_TYPES]=(uint8_t)value;
+    else if(index<FROST_PW_ENABLED)p->order[index-FROST_PW_ORDER]=(uint8_t)value;
+    else if(index<FROST_PW_BYPASS)p->enabled[index-FROST_PW_ENABLED]=(uint8_t)value;
+    else if(index<FROST_PW_PARAMS)p->bypass[index-FROST_PW_BYPASS]=(uint8_t)value;
+    else if(index<FROST_PW_TAPS)p->parameters[(index-FROST_PW_PARAMS)/3][(index-FROST_PW_PARAMS)%3]=bits.f;
+    else if(index<FROST_PW_IR)p->ir_taps[index-FROST_PW_TAPS]=value;
     else if(p->version==FROST_PRESET_VERSION_COMPACT)
-        p->parameters[(index-47u)/(FROST_PARAMETERS-3u)][3u+(index-47u)%(FROST_PARAMETERS-3u)]=bits.f;
-    else if(index<FROST_PRESET_WORDS)p->ir_coefficients[(index-47)/512][(index-47)%512]=bits.f;
+        p->parameters[(index-FROST_PW_IR)/(FROST_PARAMETERS-3u)][3u+(index-FROST_PW_IR)%(FROST_PARAMETERS-3u)]=bits.f;
+    else if(index<FROST_PRESET_WORDS)p->ir_coefficients[(index-FROST_PW_IR)/FROST_PW_IR_SAMPLES][(index-FROST_PW_IR)%FROST_PW_IR_SAMPLES]=bits.f;
     else p->parameters[(index-FROST_PRESET_WORDS)/(FROST_PARAMETERS-3u)][3u+(index-FROST_PRESET_WORDS)%(FROST_PARAMETERS-3u)]=bits.f;
 }
 /* Version 3: no IR samples travel. Bank b of the new preset keeps the IR of
@@ -86,7 +86,7 @@ static unsigned preset_apply(FrostPresetTransfer *t,FrostSlotProtocol *s,FrostCh
             if(v[5]>=total)return FROST_SLOT_BAD_OFFSET;
             count=total-v[5];if(count>5)count=5;
             for(i=count;i<5;++i)if(v[6+i])return FROST_SLOT_BAD_FRAME;
-            for(i=0;i<count;++i)if(v[5]+i>=3 && v[5]+i<27 && v[6+i]>255)return FROST_SLOT_BAD_VALUE;
+            for(i=0;i<count;++i)if(v[5]+i>=FROST_PW_TYPES && v[5]+i<FROST_PW_PARAMS && v[6+i]>255)return FROST_SLOT_BAD_VALUE;
         }else{
             if(op==FROST_PRESET_COMMIT?v[5]!=FROST_PRESET_WORDS && v[5]!=FROST_PRESET_MAX_WORDS && v[5]!=FROST_PRESET_COMPACT_WORDS:v[5]!=0)return FROST_SLOT_BAD_OFFSET;
             for(i=op==FROST_PRESET_ABORT?6:7;i<11;++i)if(v[i])return FROST_SLOT_BAD_FRAME;

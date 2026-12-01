@@ -192,7 +192,7 @@ static unsigned editor_next(FrostEditor *e,uint8_t *p,uint32_t now)
         if(!n && e->route_state==1){
             token=editor_token(e);if(!token)return 0;
             editor_header(p,FROST_ROUTE_WRITE_COMMAND,32,token);frost_wire_put32(p+12,e->revision);frost_wire_put32(p+16,e->route_pre);
-            for(i=0;i<6;++i){p[20+i]=e->route_types[i];p[26+i]=e->route_order[i];}n=32;
+            for(i=0;i<FROST_SLOT_COUNT;++i){p[20+i]=e->route_types[i];p[20+FROST_SLOT_COUNT+i]=e->route_order[i];}n=FROST_ROUTE_WRITE_REQUEST_BYTES;
         }
         if(n){for(i=0;i<n;++i)e->saved[i]=p[i];e->saved_len=n;e->kind=3;}
     }

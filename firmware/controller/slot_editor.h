@@ -700,7 +700,7 @@ __attribute__((unused)) static int fw_ram_save(unsigned profile)
 static int capture_client_store(unsigned preset,const uint32_t *words)
 {
     unsigned i,b=0;store_ir_refs[0]=store_ir_refs[1]=0xffffu;
-    for(i=0;i<6 && b<2;++i)if(words[3+i]==FROST_IR)store_ir_refs[b++]=ir_cabs[i]?(uint16_t)(ir_cabs[i]-1u):0xffffu;
+    for(i=0;i<6 && b<2;++i)if(words[FROST_PW_TYPES+i]==FROST_IR)store_ir_refs[b++]=ir_cabs[i]?(uint16_t)(ir_cabs[i]-1u):0xffffu;
     ctl_sync();store_ctl_mask=ctl_mask;
     if(!store_save_preset(preset,words,gp5_ms()))return 0;
     current_preset=preset;
@@ -728,7 +728,7 @@ static int fw_flash_load(unsigned preset)
     if(!r || ir_file_client.state || capture_client.state || preset_client.state)return 0;
     for(k=0;k<FROST_PST_BYTES;++k)rec[k]=FROST_FILE_AT(r)[k];
     if(!store_record_to_words(rec,load_words))return 0;
-    for(k=0;k<6u;++k)if(load_words[3+k]==FROST_IR && b<2u){
+    for(k=0;k<6u;++k)if(load_words[FROST_PW_TYPES+k]==FROST_IR && b<2u){
         unsigned ref=rec[248+2*b]|rec[249+2*b]<<8;++b;
         if(ref<63u){
             uint32_t crc=0,r=store_ir_record(ref,&crc);custom_ir|=1u<<k;
@@ -744,9 +744,9 @@ static int fw_flash_load(unsigned preset)
     recall_ctl_mask=rec[27]&63u;recall_pending=1;recall_previous=current_preset;for(k=0;k<6u;++k)recall_old_cabs[k]=ir_cabs[k];
     {unsigned b=0;for(k=0;k<6;++k){
         unsigned ref=0xffffu;
-        if(load_words[3+k]==FROST_IR && b<2){ref=rec[248+2*b]|rec[249+2*b]<<8;++b;}
+        if(load_words[FROST_PW_TYPES+k]==FROST_IR && b<2){ref=rec[248+2*b]|rec[249+2*b]<<8;++b;}
         ir_cabs[k]=ref<63?ref+1u:0;
-        ir_file_client.types[k]=load_words[3+k];
+        ir_file_client.types[k]=load_words[FROST_PW_TYPES+k];
         if(!(preset_client.quick && (reuse_ir&(1u<<k)))){
             ir_file_client.held_cab[k]=preset_client.quick && !(custom_ir&(1u<<k))?0u:64u;ir_file_client.held_crc[k]=0;
         }

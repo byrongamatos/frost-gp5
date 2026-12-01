@@ -7,7 +7,7 @@
 #include "firmware/protocol/ir_wire.h"
 static struct { uint32_t state,slot,crc,next,restore,running;float sum,scale; } frost_ir_rx;
 void frost_ir_file_init(void)
-{frost_ir_rx.state=FROST_IR_IDLE;frost_ir_rx.slot=6;frost_ir_rx.crc=frost_ir_rx.next=frost_ir_rx.restore=0;}
+{frost_ir_rx.state=FROST_IR_IDLE;frost_ir_rx.slot=FROST_SLOT_COUNT;frost_ir_rx.crc=frost_ir_rx.next=frost_ir_rx.restore=0;}
 FROST_COLD void frost_ir_file_builtin(unsigned slot)
 {
     unsigned i,taps=FROST_TEST_IR_STORED;FrostIR *ir=frost_chain.slots[slot].state.ir;
@@ -30,13 +30,13 @@ FROST_COLD void frost_ir_file_builtin(unsigned slot)
 FROST_COLD void frost_ir_file_command(const uint8_t *p,unsigned n,uint8_t *reply)
 {
     uint32_t status=FROST_SLOT_BAD_FRAME,token=n>=12?frost_wire_get32(p+8):0;
-    unsigned i,op=0,slot=6,count=0,off=0;uint32_t crc=0;
+    unsigned i,op=0,slot=FROST_SLOT_COUNT,count=0,off=0;uint32_t crc=0;
     if(n>=32 && (unsigned)(p[2]|p[3]<<8)==n && frost_wire_get32(p+4)==1 && token){
         op=frost_wire_get32(p+12);slot=frost_wire_get32(p+16);crc=frost_wire_get32(p+20);
         off=frost_wire_get32(p+24);count=frost_wire_get32(p+28);
         if(op>FROST_IR_STATUS || count>20 || n!=32+4*count || (op!=FROST_IR_WRITE && count))status=FROST_SLOT_BAD_FRAME;
         else if(op==FROST_IR_STATUS)status=FROST_SLOT_APPLIED;
-        else if(slot>=6 || frost_chain.slots[slot].type!=FROST_IR)status=FROST_SLOT_BAD_SLOT;
+        else if(slot>=FROST_SLOT_COUNT || frost_chain.slots[slot].type!=FROST_IR)status=FROST_SLOT_BAD_SLOT;
         else if(frost_chain.transition)status=FROST_SLOT_ACCEPTED;
         /* The second workspace has no FFT storage. Never install 512 taps
          * there: the established line-test route guard admits only 128 direct
@@ -115,8 +115,8 @@ FROST_COLD void frost_ir_file_command(const uint8_t *p,unsigned n,uint8_t *reply
     frost_wire_put32(reply+16,frost_ir_rx.state);frost_wire_put32(reply+20,frost_ir_rx.slot);
     frost_wire_put32(reply+24,frost_ir_rx.crc);frost_wire_put32(reply+28,frost_ir_rx.next);
     /* An idle STATUS for a valid IR slot also reports its current tap count
-     * in next. Global recovery (slot 6) retains the original reply contract. */
-    if(op==FROST_IR_STATUS && status==FROST_SLOT_APPLIED && frost_ir_rx.state==FROST_IR_IDLE && slot<6u && frost_chain.slots[slot].type==FROST_IR){
+     * in next. Global recovery (slot = FROST_SLOT_COUNT, not a slot) retains the original reply contract. */
+    if(op==FROST_IR_STATUS && status==FROST_SLOT_APPLIED && frost_ir_rx.state==FROST_IR_IDLE && slot<FROST_SLOT_COUNT && frost_chain.slots[slot].type==FROST_IR){
         frost_wire_put32(reply+20,slot);frost_wire_put32(reply+28,frost_chain.slots[slot].state.ir->taps);
     }
 }

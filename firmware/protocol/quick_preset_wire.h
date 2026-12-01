@@ -2,15 +2,28 @@
 #define FROST_QUICK_PRESET_WIRE_H
 #include "preset_wire.h"
 #define FROST_QUICK_COMMAND 0x7f4du
-#define FROST_QUICK_HEADER 34u
-#define FROST_QUICK_MAX_BYTES (FROST_QUICK_HEADER+FROST_SLOT_COUNT*FROST_PARAMETERS*5u)
+/* Header layout for N = FROST_SLOT_COUNT slots (9-slot work; for six slots: order at 17..19
+ * in 3-bit fields, IR mask at 20, reserved 21, {type,flags} pairs at 22, 34-byte header).
+ * Order uses 3 bits per slot up to 8 slots, else 4. */
+#define FROST_QUICK_ORDER_AT 17u
+#define FROST_QUICK_ORDER_BITS (FROST_SLOT_COUNT<=8u?3u:4u)
+#define FROST_QUICK_ORDER_BYTES ((FROST_QUICK_ORDER_BITS*FROST_SLOT_COUNT+7u)/8u)
+#define FROST_QUICK_MASK_AT (FROST_QUICK_ORDER_AT+FROST_QUICK_ORDER_BYTES)
+#define FROST_QUICK_MASK_BYTES ((FROST_SLOT_COUNT+7u)/8u)
+#define FROST_QUICK_RESERVED_AT (FROST_QUICK_MASK_AT+FROST_QUICK_MASK_BYTES)
+#define FROST_QUICK_SLOTS_AT (FROST_QUICK_RESERVED_AT+1u)
+#define FROST_QUICK_HEADER (FROST_QUICK_SLOTS_AT+2u*FROST_SLOT_COUNT)
+/* 9-slot work: the receive buffer stays at its six-slot worst case (274 bytes, VARS is
+ * full). Nine slots with whole-number parameters need about 106; a request that would
+ * not fit is never sent: the controller uses the compact preset transfer instead. */
+#define FROST_QUICK_MAX_BYTES 274u
 #define FROST_QUICK_REPLY_BYTES 32u
 #define FROST_QUICK_CAP_RETAIN_IR 1u
 #define FROST_QUICK_CAP_QUIET 2u
 #define FROST_QUICK_CAPS (FROST_QUICK_CAP_RETAIN_IR|FROST_QUICK_CAP_QUIET)
 /* Lossless recall, version1. u32 version/token/base_revision at 4/8/12;
- * pre_count at16, packed 3-bit slot order at17..19; byte20 = retained-IR stable-slot mask (bits0..5), byte21 reserved0;
- * six {type,enabled|policy<<1} at22. Parameters follow in slot order:
+ * pre_count at16, packed slot order at FROST_QUICK_ORDER_AT; retained-IR stable-slot mask at FROST_QUICK_MASK_AT,
+ * a reserved zero byte; N {type,enabled|policy<<1} at FROST_QUICK_SLOTS_AT (six slots: 17..19, 20, 21, 22). Parameters follow in slot order:
  * byte0..249 = exact integer -100..149, byte250 + raw float32 otherwise.
  * Built-in IR is resolved before the same atomic route commit. The internal
  * resolver must initialize both IR entries (unused taps/coefficients zero);

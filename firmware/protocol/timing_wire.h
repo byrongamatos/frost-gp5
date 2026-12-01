@@ -1,6 +1,7 @@
 #ifndef FROST_TIMING_WIRE_H
 #define FROST_TIMING_WIRE_H
 #include "slot_wire.h"
+#include "engine/metadata.h"
 #define FROST_TIMING_COMMAND 0x7f39u
 #define FROST_TIMING_FIRST 8u
 #define FROST_TIMING_WORST 8u
@@ -22,10 +23,11 @@
 #define FROST_LOAD_BLOCKS 256u
 /* Read-only slot maxima in the same completed windows as 0x7f3d.
  * Request16: version,token,index. Reply84: version,token,status,seq,blocks,
- * profiled_blocks,fallback_blocks,slot_mask,max_cycles[6],effect_type[6].
+ * profiled_blocks,fallback_blocks,slot_mask,max_cycles[N],effect_type[N] (N = FROST_SLOT_COUNT).
  * Physical slot IDs, independent of route order. Type UINT32_MAX = mixed.
  * Unmeasured slots have zero max/type; mask distinguishes gain type 0.
  * Fades/invalid-input fallback are counted, but not timed per sample. */
 #define FROST_SLOT_LOAD_COMMAND 0x7f3eu
-#define FROST_SLOT_LOAD_BYTES 84u
+#define FROST_SLOT_LOAD_WORDS (8u+2u*FROST_SLOT_COUNT)
+#define FROST_SLOT_LOAD_BYTES (4u+4u*FROST_SLOT_LOAD_WORDS)   /* 84 for six slots */
 #endif

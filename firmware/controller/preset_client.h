@@ -45,24 +45,26 @@ static inline int preset_client_start_snapshot(FrostPresetClient *c,FrostEditor 
 {return words?preset_client_begin(c,e,0,words,revision):0;}
 static int preset_client_start_quick_assets(FrostPresetClient *c,FrostEditor *e,const uint32_t *w,uint32_t revision,unsigned retain_ir)
 {
-    unsigned i,j,pos=FROST_QUICK_HEADER,order=0;uint32_t token;
+    unsigned i,j,pos=FROST_QUICK_HEADER;uint32_t token;
     if(!w || w[0]!=FROST_PRESET_VERSION_COMPACT || !preset_client_begin(c,e,0,w,revision))return 0;
     if(c->quick_known==2u || (retain_ir && c->quick_known && !(c->quick_caps&FROST_QUICK_CAP_RETAIN_IR)))return 1; /* Older DSP: preserve the established protocol. */
     token=editor_token(e);if(!token){c->state=PRESET_IDLE;return 0;}
     for(i=0;i<FROST_QUICK_HEADER;++i)c->saved[i]=0;
     editor_header(c->saved,FROST_QUICK_COMMAND,FROST_QUICK_HEADER,token);frost_wire_put32(c->saved+12,revision);c->saved[16]=(uint8_t)w[2];
-    for(i=0;i<6u;++i){
-        const FrostControlEffect *d=frost_control_find(w[3+i]);
-        order|=w[9+i]<<(3*i);c->saved[22+2*i]=(uint8_t)w[3+i];c->saved[23+2*i]=(uint8_t)(w[15+i]|(w[21+i]<<1));
+    for(i=0;i<FROST_SLOT_COUNT;++i){
+        const FrostControlEffect *d=frost_control_find(w[FROST_PW_TYPES+i]);
+        {unsigned b=FROST_QUICK_ORDER_BITS*i,o=w[FROST_PW_ORDER+i]<<(b%8u);
+         c->saved[FROST_QUICK_ORDER_AT+b/8u]|=(uint8_t)o;if(o>>8)c->saved[FROST_QUICK_ORDER_AT+1u+b/8u]|=(uint8_t)(o>>8);}
+        c->saved[FROST_QUICK_SLOTS_AT+2*i]=(uint8_t)w[FROST_PW_TYPES+i];c->saved[FROST_QUICK_SLOTS_AT+1+2*i]=(uint8_t)(w[FROST_PW_ENABLED+i]|(w[FROST_PW_BYPASS+i]<<1));
         for(j=0;d && j<d->count;++j){
-            uint32_t bits=w[j<3u?27u+3u*i+j:47u+5u*i+j-3u];float value=editor_float(bits);
+            uint32_t bits=w[j<3u?FROST_PW_PARAMS+3u*i+j:FROST_PW_IR+5u*i+j-3u];float value=editor_float(bits);
             int v=value>=-100.0f && value<150.0f?(int)value:150;
+            if(pos+5u>FROST_QUICK_MAX_BYTES)return 1;   /* too long for one quick frame: the compact transfer carries it */
             if(bits!=0x80000000u && v>=-100 && v<150 && (float)v==value)c->saved[pos++]=(uint8_t)(v+100);
             else {c->saved[pos++]=250;frost_wire_put32(c->saved+pos,bits);pos+=4;}
         }
     }
-    c->saved[20]=(uint8_t)retain_ir;
-    c->saved[17]=(uint8_t)order;c->saved[18]=(uint8_t)(order>>8);c->saved[19]=(uint8_t)(order>>16);
+    for(i=0;i<FROST_SLOT_COUNT;++i)if(retain_ir&(1u<<i))c->saved[FROST_QUICK_MASK_AT+i/8u]|=(uint8_t)(1u<<(i%8u));
     c->saved[2]=(uint8_t)pos;c->saved[3]=(uint8_t)(pos>>8);
     c->quick_bytes=pos;c->quick_failures=0;c->quick=1;c->revision=revision;c->state=c->quick_known?((c->quick_caps&FROST_QUICK_CAP_QUIET)?PRESET_QUICK_PREPARE:PRESET_QUICK):PRESET_QUICK_PROBE;return 1;
 }
@@ -71,9 +73,9 @@ static inline int preset_client_start_quick(FrostPresetClient *c,FrostEditor *e,
 static void preset_client_quick_adopt(FrostPresetClient *c,FrostEditor *e,uint32_t revision,uint32_t now)
 {
     unsigned i,j;editor_reconnect(e,now);e->stage_pre=c->snapshot[2];e->stage_revision=revision;
-    for(i=0;i<6u;++i){
-        e->stage_types[i]=(uint8_t)c->snapshot[3+i];e->stage_order[i]=(uint8_t)c->snapshot[9+i];e->stage_enabled[i]=(uint8_t)c->snapshot[15+i];
-        for(j=0;j<FROST_PARAMETERS;++j)e->stage_values[i][j]=c->snapshot[j<3u?27u+3u*i+j:47u+5u*i+j-3u];
+    for(i=0;i<FROST_SLOT_COUNT;++i){
+        e->stage_types[i]=(uint8_t)c->snapshot[FROST_PW_TYPES+i];e->stage_order[i]=(uint8_t)c->snapshot[FROST_PW_ORDER+i];e->stage_enabled[i]=(uint8_t)c->snapshot[FROST_PW_ENABLED+i];
+        for(j=0;j<FROST_PARAMETERS;++j)e->stage_values[i][j]=c->snapshot[j<3u?FROST_PW_PARAMS+3u*i+j:FROST_PW_IR+5u*i+j-3u];
     }
     editor_adopt(e);e->next_poll=now+FROST_EDITOR_POLL_MS;c->state=PRESET_IDLE;c->pending=c->awaiting=c->error=0;
 }

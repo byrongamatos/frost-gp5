@@ -32,22 +32,22 @@ static uint32_t read_preset_word(const FrostChain *chain,unsigned index)
     if(index==0)return read_version(chain);
     if(index==1)return 44100;
     if(index==2)return chain->pre_count;
-    if(index<9)return chain->slots[index-3].type;
-    if(index<15)return chain->order[index-9];
-    if(index<21)return (unsigned)chain->slots[index-15].wet_target;
-    if(index<27)return chain->slots[index-21].bypass_policy;
-    if(index<45){
-        unsigned slot=(index-27)/3,p=(index-27)%3;
+    if(index<FROST_PW_ORDER)return chain->slots[index-FROST_PW_TYPES].type;
+    if(index<FROST_PW_ENABLED)return chain->order[index-FROST_PW_ORDER];
+    if(index<FROST_PW_BYPASS)return (unsigned)chain->slots[index-FROST_PW_ENABLED].wet_target;
+    if(index<FROST_PW_PARAMS)return chain->slots[index-FROST_PW_BYPASS].bypass_policy;
+    if(index<FROST_PW_TAPS){
+        unsigned slot=(index-FROST_PW_PARAMS)/3,p=(index-FROST_PW_PARAMS)%3;
         const FrostEffect *d=frost_effect_find(chain->slots[slot].type);
         return d && p<d->parameter_count?read_float_bits(chain->slots[slot].target[p]):0;
     }
-    if(index<47){ir=read_ir(chain,index-45);return ir?ir->taps:0;}
+    if(index<FROST_PW_IR){ir=read_ir(chain,index-FROST_PW_TAPS);return ir?ir->taps:0;}
     if(index>=FROST_PRESET_WORDS){
         unsigned slot=(index-FROST_PRESET_WORDS)/(FROST_PARAMETERS-3u),p=3u+(index-FROST_PRESET_WORDS)%(FROST_PARAMETERS-3u);
         const FrostEffect *d=frost_effect_find(chain->slots[slot].type);
         return d && p<d->parameter_count?read_float_bits(chain->slots[slot].target[p]):0;
     }
-    index-=47;ir=read_ir(chain,index/FROST_IR_MAX);
+    index-=FROST_PW_IR;ir=read_ir(chain,index/FROST_IR_MAX);
     return ir && index%FROST_IR_MAX<ir->taps?read_float_bits(ir->coefficients[index%FROST_IR_MAX]):0;
 }
 /* Version-3 compact body (no IR samples): words 0..46 with version 3 and zero
@@ -56,9 +56,9 @@ uint32_t frost_read_compact_word(const FrostChain *chain,unsigned index);
 uint32_t frost_read_compact_word(const FrostChain *chain,unsigned index)
 {
     if(index==0)return FROST_PRESET_VERSION_COMPACT;
-    if(index==45 || index==46)return 0;
-    if(index<47)return read_preset_word(chain,index);
-    return read_preset_word(chain,FROST_PRESET_WORDS+index-47u);
+    if(index==FROST_PW_TAPS || index==FROST_PW_TAPS+1u)return 0;
+    if(index<FROST_PW_IR)return read_preset_word(chain,index);
+    return read_preset_word(chain,FROST_PRESET_WORDS+index-FROST_PW_IR);
 }
 uint32_t frost_read_body_word(const FrostChain *chain,unsigned compact,unsigned index);
 uint32_t frost_read_body_word(const FrostChain *chain,unsigned compact,unsigned index)

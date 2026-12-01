@@ -44,7 +44,7 @@ static unsigned ir_file_frame(FrostEditor *e,unsigned op,unsigned count,uint8_t 
 static int ir_file_cancel(FrostEditor *e)
 {
     FrostIrFileClient *c=&ir_file_client;
-    if(!c->state || c->awaiting || c->slot>=6u || c->op==FROST_IR_STATUS || c->recover==2u)return 0;
+    if(!c->state || c->awaiting || c->slot>=FROST_SLOT_COUNT || c->op==FROST_IR_STATUS || c->recover==2u)return 0;
     /* Validated coefficients are already complete: finish preparation/restore
      * rather than rebuilding the built-in cabinet and extending the wait. */
     if(c->dsp_state==FROST_IR_PREPARING || c->dsp_state==FROST_IR_RESTORING)return 0;
@@ -62,7 +62,7 @@ static unsigned ir_file_next(FrostEditor *e,uint8_t *p,uint32_t now)
         for(i=0;i<c->bytes;++i)p[i]=c->saved[i];return c->bytes;
     }
     if(!editor_editable(e) || editor_pending(e) || (int32_t)(now-c->next_check)<0)return 0;
-    if(c->recover){c->state=1;c->slot=6;c->crc=0;c->next=0;c->record=0;return ir_file_frame(e,FROST_IR_STATUS,0,p);}
+    if(c->recover){c->state=1;c->slot=FROST_SLOT_COUNT;c->crc=0;c->next=0;c->record=0;return ir_file_frame(e,FROST_IR_STATUS,0,p);}
     c->next_check=now+200;
     for(i=0;i<6;++i){
         if(e->types[i]!=c->types[i]){c->error[i]=0;c->held_cab[i]=65;c->held_crc[i]=0;c->types[i]=e->types[i];ir_cabs[i]=0;}
@@ -94,7 +94,7 @@ static int ir_file_reply(FrostEditor *e,const uint8_t *p,unsigned n)
         c->recover=0;
         if(state==FROST_IR_IDLE){c->state=0;c->next_check=0;return 1;}
         c->slot=frost_wire_get32(p+20);c->crc=frost_wire_get32(p+24);c->record=0;c->next=0;
-        if(c->slot>=6){c->state=0;return 0;}
+        if(c->slot>=FROST_SLOT_COUNT){c->state=0;return 0;}
         c->recover=2;c->held_cab[c->slot]=64;ir_file_frame(e,FROST_IR_CLEAR,0,c->saved);return 1;
     }
     if(status==FROST_SLOT_ACCEPTED)return 1;

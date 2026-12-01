@@ -90,7 +90,7 @@ FROST_CTL_RAM static unsigned frost_slots_apply(FrostSlotProtocol *s,FrostChain 
     if(v[3]!=s->revision)return FROST_SLOT_STALE_REVISION;
     if(s->revision==UINT32_MAX)return FROST_SLOT_REVISION_EXHAUSTED;
     if(v[2]==FROST_SLOT_ENABLE_MASK){
-        if(v[4] || v[5]!=FROST_EMPTY || v[6]!=FROST_SLOT_UNUSED || v[7]>63u)return FROST_SLOT_BAD_FRAME;
+        if(v[4] || v[5]!=FROST_EMPTY || v[6]!=FROST_SLOT_UNUSED || v[7]>(1u<<FROST_SLOTS)-1u)return FROST_SLOT_BAD_FRAME;
         for(i=0;i<FROST_SLOTS;++i)if(chain->slots[i].type==FROST_EMPTY && (v[7]&(1u<<i)))return FROST_SLOT_BAD_VALUE;
         for(i=0;i<FROST_SLOTS;++i)if(chain->slots[i].type!=FROST_EMPTY)(void)frost_chain_enable(chain,i,(v[7]>>i)&1u);
     }else{
@@ -125,7 +125,7 @@ static void frost_route_snapshot(const FrostSlotProtocol *s,const FrostChain *ch
         frost_wire_put32(reply+28,chain->pre_count);
         for(i=0;i<FROST_SLOTS;++i){
             reply[32+i]=(uint8_t)chain->slots[i].type;
-            reply[38+i]=(uint8_t)chain->order[i];
+            reply[32+FROST_SLOTS+i]=(uint8_t)chain->order[i];
         }
     }
 }
@@ -151,25 +151,25 @@ static unsigned frost_route_apply(FrostSlotProtocol *s,FrostChain *chain,const u
     /* Route retries must precede BUSY: accepted routes are asynchronous. */
     if(s->cached && v[1]==s->last_write[1]){
         if(s->cached!=FROST_CACHE_ROUTE)return FROST_SLOT_BAD_REQUEST_ID;
-        for(i=0;i<8;++i)if(v[i]!=s->last_write[i])return FROST_SLOT_BAD_REQUEST_ID;
+        for(i=0;i<FROST_SLOT_RECEIPT_WORDS;++i)if(v[i]!=s->last_write[i])return FROST_SLOT_BAD_REQUEST_ID;
         return FROST_SLOT_REPLAYED;
     }
     status=frost_slots_request_route(s,chain,types,order,v[3],v[2]);
     if(status!=FROST_SLOT_APPLIED)return status;
-    for(i=0;i<8;++i)s->last_write[i]=v[i];
+    for(i=0;i<FROST_SLOT_RECEIPT_WORDS;++i)s->last_write[i]=v[i];
     s->cached=FROST_CACHE_ROUTE;
     return chain->transition?FROST_SLOT_ACCEPTED:FROST_SLOT_APPLIED;
 }
 void frost_route_command(FrostSlotProtocol *s,FrostChain *chain,
     const uint8_t *request,unsigned bytes,uint8_t *reply)
 {
-    uint32_t v[8]={0};unsigned i,types[FROST_SLOTS],order[FROST_SLOTS];
+    uint32_t v[FROST_SLOT_RECEIPT_WORDS]={0};unsigned i,types[FROST_SLOTS],order[FROST_SLOTS];
     unsigned status=FROST_SLOT_BAD_FRAME,valid=0;
     if(request && bytes>=12)v[1]=frost_wire_get32(request+8);
     if(request && bytes==FROST_ROUTE_WRITE_REQUEST_BYTES && request[0]==0x42 && request[1]==0x7f &&
        request[2]==FROST_ROUTE_WRITE_REQUEST_BYTES && !request[3]){
-        for(i=0;i<7;++i)v[i]=frost_wire_get32(request+4+4*i);
-        for(i=0;i<FROST_SLOTS;++i){types[i]=request[20+i];order[i]=request[26+i];}
+        for(i=0;i<FROST_ROUTE_WRITE_WORDS;++i)v[i]=frost_wire_get32(request+4+4*i);
+        for(i=0;i<FROST_SLOTS;++i){types[i]=request[20+i];order[i]=request[20+FROST_SLOTS+i];}
         valid=1;status=frost_route_apply(s,chain,v,types,order);
     }
     frost_route_snapshot(s,chain,reply,FROST_ROUTE_WRITE_COMMAND,v[1],status,valid);

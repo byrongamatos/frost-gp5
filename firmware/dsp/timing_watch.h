@@ -8,11 +8,11 @@ static FrostTimingTrace frost_timing;
 /* Rolling per-window load (256 blocks, ~0.37 s): correlates processing cost with
  * dispatched commands. Fixed storage, updated outside the audio kernel. */
 typedef struct {uint32_t seq,blocks,process_sum,process_max,total_max,commands,late,command_cycles;
-    uint32_t profiled,fallback,slot_mask,slot_max[6];
+    uint32_t profiled,fallback,slot_mask,slot_max[FROST_SLOT_COUNT];
     /* Effect IDs are wire bytes; 0xffff marks a mixed window internally.
      * Expand that sentinel to UINT32_MAX in replies. Saves 108 bytes across
      * the nine windows without reducing history or changing the wire format. */
-    uint16_t slot_type[6];} FrostLoadWindow;
+    uint16_t slot_type[FROST_SLOT_COUNT];} FrostLoadWindow;
 typedef struct {FrostLoadWindow ring[FROST_LOAD_WINDOWS],current;uint32_t seq;} FrostLoadWatch;
 static FrostLoadWatch frost_load;
 static inline void frost_slot_load_note(unsigned slot,unsigned type,uint32_t begin,uint32_t end)
@@ -24,7 +24,7 @@ static inline void frost_slot_load_note(unsigned slot,unsigned type,uint32_t beg
 }
 static inline void frost_slot_load_read(const FrostLoadWatch *l,const uint8_t *p,unsigned n,uint8_t *reply)
 {
-    uint32_t v[20]={1,0,FROST_SLOT_BAD_FRAME},index=0;unsigned i;
+    uint32_t v[FROST_SLOT_LOAD_WORDS]={1,0,FROST_SLOT_BAD_FRAME},index=0;unsigned i;
     if(p && n>=12)v[1]=frost_wire_get32(p+8);
     if(p && n==16 && p[0]==0x3e && p[1]==0x7f && p[2]==16 && !p[3]){
         index=frost_wire_get32(p+12);
@@ -37,10 +37,10 @@ static inline void frost_slot_load_read(const FrostLoadWatch *l,const uint8_t *p
     if(v[2]==FROST_SLOT_APPLIED){
         const FrostLoadWindow *w=&l->ring[(l->seq-index)%FROST_LOAD_WINDOWS];
         v[3]=w->seq;v[4]=w->blocks;v[5]=w->profiled;v[6]=w->fallback;v[7]=w->slot_mask;
-        for(i=0;i<6;++i){v[8+i]=w->slot_max[i];v[14+i]=w->slot_type[i]==UINT16_MAX?UINT32_MAX:w->slot_type[i];}
+        for(i=0;i<FROST_SLOT_COUNT;++i){v[8+i]=w->slot_max[i];v[8+FROST_SLOT_COUNT+i]=w->slot_type[i]==UINT16_MAX?UINT32_MAX:w->slot_type[i];}
     }
     reply[0]=0x3e;reply[1]=0x7f;reply[2]=FROST_SLOT_LOAD_BYTES;reply[3]=0;
-    for(i=0;i<20;++i)frost_wire_put32(reply+4+4*i,v[i]);
+    for(i=0;i<FROST_SLOT_LOAD_WORDS;++i)frost_wire_put32(reply+4+4*i,v[i]);
 }
 static inline void frost_load_init(FrostLoadWatch *l)
 {FrostLoadWindow zero={0};unsigned i;for(i=0;i<FROST_LOAD_WINDOWS;++i)l->ring[i]=zero;l->current=zero;l->seq=0;}
