@@ -159,6 +159,7 @@ API unsigned ln_stat(unsigned i)
     return i<sizeof v/sizeof v[0]?v[i]:0;
 }
 API float ln_scale(unsigned j){return FROST_IRL->scale[j];}
+API unsigned ln_capture(unsigned i){return i?FROST_IRL->cap[i-1u]:FROST_IRL->cap_n;}   /* 0: entries, then the 15 words */
 /* Kernel alone: q[512] taps, in[64] new inputs per call; history kept. */
 static IrcStream ln_k;
 API void ln_kernel_reset(const int16_t *q){unsigned i;irc_clear(&ln_k);for(i=0;i<256;++i)ln_k.q[i]=(uint16_t)q[2*i]|((uint32_t)(uint16_t)q[2*i+1]<<16);}

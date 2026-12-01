@@ -20,6 +20,9 @@
 #ifndef FROST_IRL_ASSETS_BUSY
 #define FROST_IRL_ASSETS_BUSY 0
 #endif
+#ifndef FROST_IRL_LAST_TOTAL
+#define FROST_IRL_LAST_TOTAL() 0u      /* the previous audio block's total cycles (firmware.h) */
+#endif
 #define FROST_IRL_GOOD_BLOCKS 64u      /* valid frames before switching to remote (93 ms) */
 #define FROST_IRL_BAD_BLOCKS 690u      /* invalid frames before falling back to local (1 s) */
 #define FROST_IRL_BOOT_BLOCKS 256u     /* first exchange after boot (0.37 s) */
@@ -55,6 +58,11 @@ typedef struct {
     uint32_t pause,bad_seq,resyncs;   /* resync: exchanges paused after a run of bad frames */   /* DSP link cycles per block: running window max */
     uint32_t frames_ok,frames_bad,busy,ctl_cycles,switches;
     uint32_t kick_at,kicked,kick_min,kick_skips,kick_near,skip_block;   /* exchange spacing (FROST_IRL_MIN_GAP) */
+    /* First-bad-frame capture (op FROST_IRL_CAPTURE_READ): why the last check failed (0 ok, 1 DMA busy,
+     * 2 no sync word, 3 bad magic, 4 wrong tag, 5 not started), its sync offset, tag and the exchange
+     * age; on a bad frame after >= 64 good ones: header (block, previous block total, good run) and
+     * up to 6 entries {why<<24 | lag<<16 | (tag - expected)&0xffff, age | (block total>>12)<<20}. */
+    uint32_t why,why_lag,why_tag,why_age,cap_n,cap[15];
 } FrostIrlState;
 
 #ifdef FROST_USB_AUDIO
@@ -215,14 +223,16 @@ void frost_irl_check(void);
 FROST_AUDIO_RAM void frost_irl_check(void)
 {
     FrostIrlState *s=FROST_IRL;const uint8_t *r;unsigned o;
-    s->checked=1;s->frame_ok=0;
+    s->checked=1;s->frame_ok=0;s->why=5u;s->why_lag=0xffu;s->why_tag=0;s->why_age=FROST_IRL_CLOCK()-s->kick_at;
     if(!s->started){return;}
+    s->why=1u;
     /* Match the platform's spi1_block(): close the preceding SPI transfer
      * before testing DMA completion, then KICK clears this bit for the next
      * transfer. Without this boundary an interrupted slave exchange can stay
      * shifted across every subsequent DMA re-arm. Keep it before BUSY too. */
     FROST_IRL_FINISH();
     if(FROST_IRL_BUSY()){++s->busy;return;}
+    s->why=2u;
     __asm__ volatile("" ::: "memory");   /* the DMA finished: read the buffer now */
     r=FROST_IRL_RXB;
     {const volatile uint8_t *v=(const volatile uint8_t *)r;
@@ -231,11 +241,12 @@ FROST_AUDIO_RAM void frost_irl_check(void)
            v[o+2]==(uint8_t)(FROST_IRL_SYNC_N>>16) && v[o+3]==(uint8_t)(FROST_IRL_SYNC_N>>24))break;}
     s->raw0=frost_irl_ld(r);s->raw1=frost_irl_ld(r+4u);
     if(o>FROST_IRL_PAD)return;
-    ++s->sync_seen;s->last_lag=o;
+    ++s->sync_seen;s->last_lag=o;s->why_lag=o;s->why=3u;
     r+=o+4u;s->rxoff=o+4u;  /* byte offset of word 0 */
     if(frost_irl_ld(r+4u*FROST_IRL_W_MAGIC)!=FROST_IRL_MAGIC_N)return;
-    ++s->magic_ok;s->last_tag=frost_irl_ld(r+4u*FROST_IRL_W_TAG);
+    ++s->magic_ok;s->last_tag=frost_irl_ld(r+4u*FROST_IRL_W_TAG);s->why_tag=s->last_tag;s->why=4u;
     if(s->last_tag!=s->block-2u)return;
+    s->why=0;
     s->ready=frost_irl_ld(r+4u*FROST_IRL_W_FLAGS);s->ctl_cycles=frost_irl_ld(r+4u*FROST_IRL_W_SIDE);s->frame_ok=1;
 #ifdef FROST_USB_AUDIO
     /* Snapshot before any new exchange can replace this RX buffer. */
@@ -374,6 +385,12 @@ FROST_AUDIO_RAM void frost_irl_block_end(void)
     if(!(s->written&0x100u)){s->written&=3u;frost_irl_send();}
     c+=FROST_IRL_CLOCK()-t0;if(c>s->cyc_max)s->cyc_max=c;
     if(++s->cyc_blocks>=689u){s->cyc_prev=s->cyc_max;s->cyc_max=0;s->cyc_blocks=0;}
+    if(!s->frame_ok && s->started && (s->cap_n || s->good_run>=64u) && s->cap_n<6u){
+        if(!s->cap_n){s->cap[0]=s->block;s->cap[1]=FROST_IRL_LAST_TOTAL();s->cap[2]=s->good_run;}
+        s->cap[3u+2u*s->cap_n]=(s->why<<24)|((s->why_lag&0xffu)<<16)|((s->why_tag-(s->block-2u))&0xffffu);
+        s->cap[4u+2u*s->cap_n]=(s->why_age&0xfffffu)|((FROST_IRL_LAST_TOTAL()>>12)<<20);
+        ++s->cap_n;
+    }
     if(s->frame_ok){++s->frames_ok;++s->good_run;s->bad_run=0;s->bad_seq=0;}
     else{if(s->started)++s->frames_bad;++s->bad_run;s->good_run=0;
         if(s->started && !s->pause && ++s->bad_seq>=FROST_IRL_RESYNC_BAD){

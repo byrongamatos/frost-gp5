@@ -235,8 +235,12 @@ class ExchangeSpacingTests(unittest.TestCase):
         c.ln_gap(258000);y=self.blocks(c,x[64*701:64*1200])      # the catch-up block starts right after it
         return [c.ln_stat(i)-b for i,b in zip((1,14,15),before)],y
     def test_without_the_guard_one_early_exchange_shifts_the_link(self):
-        (bad,resyncs,rearms),_=self.late_then_catch_up(self.lib(0))
+        c=self.lib(0);(bad,resyncs,rearms),_=self.late_then_catch_up(c)
         self.assertGreaterEqual(bad,32);self.assertGreaterEqual(resyncs,1);self.assertGreaterEqual(rearms,1)
+        # first-bad-frame capture: header after >= 64 good frames, then 6 entries; a shifted slave sends no
+        # sync word where the DSP looks (why 2)
+        self.assertEqual(c.ln_capture(0),6);self.assertGreaterEqual(c.ln_capture(3),64)
+        self.assertEqual([c.ln_capture(4+2*k)>>24 for k in range(6)],[2]*6)
     def test_guard_skips_the_early_exchange_and_stays_in_step(self):
         c=self.lib(1);(bad,resyncs,rearms),y=self.late_then_catch_up(c)
         self.assertEqual(c.ln_stat(16),1)                               # one exchange skipped

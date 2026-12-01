@@ -25,6 +25,7 @@ int frost_ovl_fits(const unsigned *types);
 /* IR-link exchange spacing below this counts as "near" in the link status (ir_link.h);
  * the block period is 278,494. FROST_IRL_MIN_GAP (skip sooner exchanges) is opt-in. */
 #define FROST_IRL_NEAR_GAP 240000u
+#define FROST_IRL_LAST_TOTAL() (frost_timing.records[FROST_TIMING_LAST].total)
 #define FROST_EDIT_BLOCKS 1                     /* 31y9: block paths while knobs move */
 #define FROST_LOAD_ADMIT 1                      /* 32i: refuse chains over the DSP budget (engine/load_budget.h) */
 #define FROST_LINE_LATE_RELEASE 1378u          /* 31y14: overload mute releases after 2 s on time */
@@ -691,6 +692,12 @@ static int fw_command(uint32_t cmd,const uint8_t *p,uint32_t n)
         if(p && n==12 && p[0]==0x4e && p[1]==0x7f && p[2]==12 && !p[3] && gp5_get32(p+4)==1){
             uint32_t op=gp5_get32(p+8);
             if(op==FROST_IRL_LOADER_QUIET)frost_irl_quiet();else frost_irl_flash_control(op);
+        }
+        if(p && n==12 && gp5_get32(p+8)==FROST_IRL_CAPTURE_READ){   /* capture instead of status, then re-arm it */
+            r[0]=1;r[1]=st->cap_n;r[2]=st->frames_bad;for(i=0;i<15;++i)r[3+i]=st->cap[i];FROST_IRL->cap_n=0;
+            reply[0]=0x4e;reply[1]=0x7f;reply[2]=76;reply[3]=0;
+            for(i=0;i<18;++i)for(b=0;b<4;++b)reply[4+4*i+b]=(uint8_t)(r[i]>>(8*b));
+            gp5_reply(reply,sizeof(reply));return 1;
         }
         r[0]=1;r[1]=st->quiet;r[2]=frost_ir_remote;r[3]=st->frames_ok;r[4]=st->frames_bad;r[5]=st->busy;r[6]=st->switches;
         r[7]=st->ctl_cycles;r[8]=st->block;r[9]=st->ready;r[10]=st->version[0]|(st->version[1]<<8);

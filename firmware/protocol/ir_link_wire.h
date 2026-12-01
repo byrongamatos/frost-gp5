@@ -65,4 +65,5 @@
 #define FROST_IRL_LOADER_QUIET 1u
 #define FROST_IRL_FLASH_PAUSE 2u
 #define FROST_IRL_FLASH_RESUME 3u
+#define FROST_IRL_CAPTURE_READ 4u   /* read-only: first-bad-frame capture, then re-arm it (2026-12-01) */
 #endif
