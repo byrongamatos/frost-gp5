@@ -37,7 +37,8 @@ async function pedalPart(pedal) {
   const st = await ask([0x7e, 0x1c]);
   out.status = st?.length >= 10 ? { preset: st[3] + 1, pending: st[4] === 255 ? null : st[4] + 1, busy: !!st[5], error: st[6], bypass: !!st[7], volume: st[8], ready: !!st[9] } : st;
   const c = await ask([0x7e, 0x18]);
-  out.chain = c?.length >= 28 ? { types: Array.from(c.slice(3, 9)), order: Array.from(c.slice(9, 15)), enabled: Array.from(c.slice(15, 21)), refused: c[26], why: c[27] } : c;
+  const cn = c?.length >= 37 && (c.length - 10) % 3 === 0 ? (c.length - 10) / 3 : 6, ca = 3 + 3 * cn;   // 9-slot replies: 3N+10 bytes
+  out.chain = c?.length >= 28 ? { types: Array.from(c.slice(3, 3 + cn)), order: Array.from(c.slice(3 + cn, 3 + 2 * cn)), enabled: Array.from(c.slice(3 + 2 * cn, 3 + 3 * cn)), refused: c[ca + 5], why: c[ca + 6] } : c;
   // The MIDI log, 8 messages a request, oldest first. 7E 22 i w: w 0 the live log, 1 the
   // copy the pedal kept when this website connected, i.e. what came before it (a controller on the USB HOST port),
   // which the website's own traffic cannot push out.

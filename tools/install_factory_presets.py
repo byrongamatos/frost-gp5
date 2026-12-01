@@ -50,6 +50,7 @@ def main():
         pedal=F.Pedal(lambda q:gp5tool.ask(link,bytes(q),bytes(q[:2]),2.0))
         _,who=pedal.who()
         if who!='frost' or pedal.storage()<2:raise RuntimeError('Packed Frost preset storage required')
+        if pedal.storage()>=3:raise RuntimeError('Nine-slot pedal: the firmware installs the factory presets itself; this tool writes six-slot files only')
         store=Store(pedal);files=pedal.files();before={};groups={}
         for g in range(4):
             h=store.newest(files,GROUPS['pst']['firm'],'pst-'+str(g));data=store.read_group('pst',g,files)

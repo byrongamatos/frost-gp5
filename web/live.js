@@ -18,10 +18,13 @@ export class LiveChain {
   async chain() {
     const r = await this.ask([0x7e, 0x18]);
     if (!r || r.length < 26) return null;
-    const rev = (r[21] | (r[22] << 8) | (r[23] << 16) | (r[24] << 24)) >>> 0;
-    // beta.12: r[26] counts chains the pedal refused, r[27] says why (1 CHAIN TOO BIG, 2 DSP LIMIT).
-    return { ready: !!r[2], types: [...r.slice(3, 9)], order: [...r.slice(9, 15)], enabled: [...r.slice(15, 21)], revision: rev, editable: !!r[25],
-      refusals: r.length >= 28 ? r[26] : null, refused: r.length >= 28 ? r[27] : 0 };
+    // 9-slot work: N slots = (length - 10) / 3 (28 bytes for six, 37 for nine); older replies are six slots.
+    const n = r.length >= 37 && (r.length - 10) % 3 === 0 ? (r.length - 10) / 3 : 6, at = 3 + 3 * n;
+    this.slotCount = n; this.irSlots = n > 6 ? 42 : 63;
+    const rev = (r[at] | (r[at + 1] << 8) | (r[at + 2] << 16) | (r[at + 3] << 24)) >>> 0;
+    // beta.12: refusal counter and why (1 CHAIN TOO BIG, 2 DSP LIMIT) after the editable flag.
+    return { ready: !!r[2], types: [...r.slice(3, 3 + n)], order: [...r.slice(3 + n, 3 + 2 * n)], enabled: [...r.slice(3 + 2 * n, 3 + 3 * n)], revision: rev, editable: !!r[at + 4],
+      refusals: r.length >= at + 7 ? r[at + 5] : null, refused: r.length >= at + 7 ? r[at + 6] : 0 };
   }
   async slot(s) {
     const r = await this.ask([0x7e, 0x14, s]);
@@ -407,11 +410,12 @@ export class LiveView {
     row.append(el('span','inputlabel','CAB'),sel,status);sel.dataset.cab='1';
     sel.setAttribute('aria-label','CAB');
     sel.add(new Option('00 · Built in',0));const cabs=this.ui.cabs?.() || {};
-    for(let i=1;i<=63;i++)sel.add(keepName(new Option(`${String(i).padStart(2,'0')} · ${cabs[i-1]?.label || (cab.number===i && cab.exists?cab.name:'Empty — built-in fallback')}`,i),!!(cabs[i-1]?.label || (cab.number===i && cab.exists))));
+    const irSlots=this.irSlots || 63;
+    for(let i=1;i<=irSlots;i++)sel.add(keepName(new Option(`${String(i).padStart(2,'0')} · ${cabs[i-1]?.label || (cab.number===i && cab.exists?cab.name:'Empty — built-in fallback')}`,i),!!(cabs[i-1]?.label || (cab.number===i && cab.exists))));
     if(this.ui.addFile)sel.add(new Option('Add a cabinet…','add'));
     const show=c=>{
       const latest=this.ui.cabs?.() || {}, options=sel.options || sel.children;
-      for(let i=1;i<=63;i++){options[i].text=`${String(i).padStart(2,'0')} · ${latest[i-1]?.label || (c.number===i && c.exists?c.name:'Empty — built-in fallback')}`;keepName(options[i],!!(latest[i-1]?.label || (c.number===i && c.exists)));}
+      for(let i=1;i<=irSlots;i++){options[i].text=`${String(i).padStart(2,'0')} · ${latest[i-1]?.label || (c.number===i && c.exists?c.name:'Empty — built-in fallback')}`;keepName(options[i],!!(latest[i-1]?.label || (c.number===i && c.exists)));}
       cab=c;sel.value=c.number;status.textContent=c.override?'Cabinet bypassed: CAB OVERRIDE is on in pedal settings.':c.busy?'Loading cabinet…':c.error?'Cabinet unavailable — using built in.':!c.exists?'Empty cabinet slot — using built in.':'Cabinet choice is saved with the preset.';
     };
     show(cab);this.cabSync=show;

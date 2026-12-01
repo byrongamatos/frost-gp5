@@ -4,11 +4,12 @@ all, into the nine-slot build, which upgrades the storage once at boot: IR group
 (ir-14..ir-20) are erased, the 60 presets move from pst-0..pst-3 (264-byte records) to
 psn-0..psn-5 (364-byte records) with slots 7..9 EMPTY, and the old files are erased. Names,
 chains, settings and CTL survive; new nine-slot saves persist."""
-import ctypes as ct,os,sys,unittest
+import ctypes as ct,json,os,shutil,subprocess,sys,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'tests')]
 from host import build
+import frost_store as S
 SCREAM,UK800,IR,DIGI,SPACE,GATE,BOOST=9,49,3,17,19,1,57
 EMPTY=255
 def load(name,flags=()):
@@ -67,6 +68,33 @@ class NineSlotStorageTests(unittest.TestCase):
         self.assertEqual(c.ge_flash_load(30),1);self.pump(c,600);self.settle(c)
         self.assertEqual(c.ge_actual_type(8),BOOST)
         self.assertLessEqual(c.ge_flash_ops()-ops,2)                                       # no second migration
+        # a six-slot tool writes an old pst file later: the nine-slot presets are kept, the stray file removed
+        size=c.ge_files_size();image=(ct.c_uint8*size)();c.ge_files_get(image)
+        six=self.six;six.ge_init();six.ge_files_set(image);six.ge_reboot();self.settle(six)
+        self.assertEqual(self.host(six,[0x7e,0x20,2,*b'STRAY'])[2],1);self.settle(six);self.pump(six,50)
+        self.assertTrue(six.ge_file_exists(0,0));six.ge_files_get(image)
+        c.ge_init();c.ge_files_set(image);c.ge_reboot();self.pump(c,2000);self.settle(c)
+        self.assertEqual([c.ge_file_exists(0,g) for g in range(4)],[0,0,0,0])
+        self.assertEqual((c.ge_store_name(30),c.ge_store_name(0),c.ge_store_preset(2)),(b'NINE',b'FIRST',0))
+    def test_firmware_python_and_website_convert_presets_alike(self):
+        """The nine-slot firmware's upgrade, tools/frost_store.py and web/store.js turn the same
+        six-slot record into the same nine-slot record, and back again."""
+        image,_=self.six_slot_flash();six=self.six;old=[]
+        for i in (0,14,59):b=(ct.c_uint8*400)();n=six.ge_preset_record(i,b);old.append(bytes(b[:n]))
+        c=self.nine;c.ge_init();c.ge_files_set(image);c.ge_reboot();self.pump(c,2000);self.settle(c)
+        new=[]
+        for i in (0,14,59):b=(ct.c_uint8*400)();n=c.ge_preset_record(i,b);new.append(bytes(b[:n]))
+        for a,b in zip(old,new):
+            self.assertEqual((len(a),len(b)),(264,364))
+            self.assertEqual(S.convert_preset(a,9),b);self.assertEqual(S.convert_preset(b,6),a)
+        busy=bytearray(new[0]);busy[32+36*7]=GATE;busy=S._seal(busy)                   # block 8 in use
+        with self.assertRaises(ValueError):S.convert_preset(busy,6)
+        node=shutil.which('node')
+        if not node:self.skipTest('Node.js not installed: website half not checked')
+        jobs=[[a.hex(),9] for a in old]+[[b.hex(),6] for b in new]+[[busy.hex(),6]]
+        out=json.loads(subprocess.run([node,str(ROOT/'tests/js/preset_convert.mjs'),json.dumps(jobs)],capture_output=True,text=True,check=True).stdout)
+        self.assertEqual(out[:3],[b.hex() for b in new]);self.assertEqual(out[3:6],[a.hex() for a in old])
+        self.assertTrue(out[6].startswith('error: '))
     def test_fresh_nine_slot_pedal_has_no_legacy_files(self):
         c=self.nine;c.ge_init();self.pump(c,600);self.settle(c)
         self.assertEqual([c.ge_file_exists(0,g) for g in range(4)],[0,0,0,0])

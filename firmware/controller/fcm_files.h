@@ -9,6 +9,7 @@
  * ms (the DSP keeps playing). Never called from the DSP or audio paths. */
 #include <stdint.h>
 #include "firmware/protocol/fcm_wire.h"
+#include "engine/metadata.h"
 #define FROST_FILES_BASE 0x13f000u
 #define FROST_FILES_SECTOR 0x1000u
 #define FROST_FILES_SECTORS 33u
@@ -17,7 +18,13 @@
 #define FROST_FILE_HEADER 64u
 /* 1 = single amp-NN files (31s); 2 = packed group files + presets (stage 2,
  * docs/Build%20Firmware.md). Reported after the name in the 7E 0D reply. */
+/* 2 = packed groups, six-slot presets (pst-0..3, 63 IR slots); 3 = nine-slot presets
+ * (psn-0..5, 42 IR slots; firmware/controller/preset_store.h). The website reads it at connect. */
+#if FROST_SLOT_COUNT>6u
+#define FROST_STORAGE_VERSION 3u
+#else
 #define FROST_STORAGE_VERSION 2u
+#endif
 #ifndef FROST_FILE_AT                           /* memory-mapped flash; a host test maps it elsewhere */
 #define FROST_FILE_AT(a) ((const volatile uint8_t *)(uintptr_t)(a))
 #endif

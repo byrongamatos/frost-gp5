@@ -212,6 +212,12 @@ static int store_migrate_tick(uint32_t now)
     }
     for(g=0;g<FROST_PST_V1_FILES;++g){store_group_name(name,'p','s','t',g);if(files_find(FROST_PST_FIRM,name))old=1;}
     if(!old){store_migrate_done=1;return 0;}
+    /* A finished upgrade leaves every psn file. Old files beside a complete set (written later by
+     * a six-slot tool) are not converted again over the presets: they are only removed. */
+    if(!store_migrate_group){
+        unsigned all=1;for(g=0;g<FROST_PST_FILES;++g){store_group_name(name,'p','s',FROST_PST_LETTER,g);if(!files_find(FROST_PST_FIRM,name))all=0;}
+        if(all)store_migrate_group=FROST_PST_FILES;
+    }
     if(store_migrate_group<FROST_PST_FILES){
         g=store_migrate_group;
         for(k=0;k<FROST_PST_SLOTS*FROST_PST_BYTES;++k)store_buf[k]=0;
