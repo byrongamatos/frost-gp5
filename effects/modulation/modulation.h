@@ -14,4 +14,6 @@ typedef struct {
 } FrostModulation;
 void frost_modulation_reset(FrostModulation *s);
 float frost_modulation_sample(FrostModulation *s,float input,const float *p,unsigned flanger);
+/* n samples at once with constant p (bit-identical to n frost_modulation_sample calls). */
+void frost_modulation_block(FrostModulation *s,const float *x,float *y,unsigned n,const float *p,unsigned flanger);
 #endif

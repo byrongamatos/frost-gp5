@@ -257,6 +257,13 @@ class LibraryTests(unittest.TestCase):
     def test_rv6_block_equals_sample_bitwise(self):
         self.c.lib_rv6_block_matches.restype=ct.c_int
         for seed in (1,7,2501,99):self.assertEqual(self.c.lib_rv6_block_matches(60000,seed),-1)
+    def test_ts_digi_chorus_block_entries_equal_the_sample_kernels_bitwise(self):
+        """9-slot work: the settled block entries of TS, DIGI and CHORUS give the
+        per-sample kernels' output and state bit for bit (DIGI over 3 s: ring wraps
+        at 800 ms, HOLD on and off)."""
+        self.c.lib_block_matches.restype=ct.c_int
+        for t,total in ((9,60000),(17,140000),(6,60000)):
+            for seed in (1,7,2501):self.assertEqual(self.c.lib_block_matches(t,total,seed),-1,(t,seed))
     def test_rv6_modes_decay_tails_and_stability(self):
         impulse=[0.]*1000+[1.]+[0.]*(44100*2)
         tails={}

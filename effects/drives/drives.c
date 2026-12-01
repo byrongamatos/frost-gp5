@@ -14,20 +14,43 @@ static float drive_out(float y){return frost_rail(y,8.0f);}
  * Then the 723 Hz passive low-pass and the active treble/tone stage.
  * TS9 vs TS808 differs in the output network (470R/100k vs 100R/10k): a small
  * level/presence difference, modeled as such and not exaggerated. */
-FROST_HOT FROST_NOINLINE FROST_OVL(ts) float frost_ts_sample(FrostDrive *s,float x,const float *p)
+/* 9-slot work: the knob-derived coefficients (six divides) are computed once per
+ * call; the block entry runs a whole settled block with them (bit-identical to
+ * the per-sample entry, which keeps the same order of operations). */
+typedef struct { float g,a720,afc,a723,a9k,a20,k,lv,f9;unsigned ts9; } FrostTsCoef;
+static inline __attribute__((always_inline)) void ts_coef(FrostTsCoef *c,const float *p)
 {
-    float t=p[0]*0.01f,rd=500e3f*t*t,g=(51e3f+rd)*(1.0f/4.7e3f),fc,v,y,lp,tone=p[1]*0.01f,out;
-    unsigned ts9=p[3]>0.5f;
-    v=frost_hp(&s->z[0],x,frost_onepole(720.0f))*g;
-    fc=1.0f/(2.0f*FROST_PI*(51e3f+rd)*51e-12f);if(fc>16000.0f)fc=16000.0f;
-    v=frost_lp(&s->z[1],v,frost_onepole(fc));
-    y=x+0.45f*frost_soft_clip_aa(&s->z[6],v*(1.0f/0.45f));   /* 32d: ADAA1 */
-    lp=frost_lp(&s->z[2],y,frost_onepole(723.0f));
-    out=lp+(0.12f+(ts9?1.2f:1.0f)*tone)*(y-lp);
-    if(ts9)s->z[3]=out;else out=frost_lp(&s->z[3],out,frost_onepole(9000.0f));
-    out=frost_hp(&s->z[4],out,frost_onepole(20.0f));
-    return drive_out(0.8f*out*frost_level(p[2])*(ts9?1.12f:1.0f));
+    float t=p[0]*0.01f,rd=500e3f*t*t,fc,tone=p[1]*0.01f;
+    c->ts9=p[3]>0.5f;c->g=(51e3f+rd)*(1.0f/4.7e3f);c->a720=frost_onepole(720.0f);
+    fc=1.0f/(2.0f*FROST_PI*(51e3f+rd)*51e-12f);if(fc>16000.0f)fc=16000.0f;c->afc=frost_onepole(fc);
+    c->a723=frost_onepole(723.0f);c->a9k=frost_onepole(9000.0f);c->a20=frost_onepole(20.0f);
+    c->k=0.12f+(c->ts9?1.2f:1.0f)*tone;c->lv=frost_level(p[2]);c->f9=c->ts9?1.12f:1.0f;
 }
+static inline __attribute__((always_inline)) float ts_step(FrostDrive *s,float x,const FrostTsCoef *c)
+{
+    float v,y,lp,out;
+    v=frost_hp(&s->z[0],x,c->a720)*c->g;
+    v=frost_lp(&s->z[1],v,c->afc);
+    y=x+0.45f*frost_soft_clip_aa(&s->z[6],v*(1.0f/0.45f));   /* 32d: ADAA1 */
+    lp=frost_lp(&s->z[2],y,c->a723);
+    out=lp+c->k*(y-lp);
+    if(c->ts9)s->z[3]=out;else out=frost_lp(&s->z[3],out,c->a9k);
+    out=frost_hp(&s->z[4],out,c->a20);
+    return drive_out(0.8f*out*c->lv*c->f9);
+}
+FROST_HOT FROST_NOINLINE FROST_OVL(ts) void frost_ts_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start)
+{
+    FrostDrive *s=(FrostDrive *)state;FrostTsCoef c;unsigned i;(void)p_start;ts_coef(&c,p);
+    for(i=0;i<n;++i)y[i]=ts_step(s,x[i],&c);
+}
+/* One copy of the model in the overlay module (pool space): a one-sample block. */
+FROST_HOT FROST_NOINLINE FROST_OVL(ts) float frost_ts_sample(FrostDrive *s,float x,const float *p)
+{float y;frost_ts_block(s,&x,&y,1u,p,0);return y;}
+#ifdef FROST_OVERLAYS
+FrostBlockFn frost_ts_block_kernel=0;   /* set by frost_ovl_load to the loaded copy */
+#else
+FrostBlockFn frost_ts_block_kernel=frost_ts_block;
+#endif
 /* BD-2-style: two cascaded discrete gain stages on a dual-gang GAIN control,
  * low-frequency content retained (no TS mid hump), asymmetric first-stage
  * clipping, harder second stage, ~72 Hz bass lift and ~5 kHz roll-off, then

@@ -31,3 +31,33 @@ FROST_HOT FROST_LARGE_ONLY float frost_modulation_sample(FrostModulation *s,floa
     s->phase+=p[0]*(1.0f/44100.0f);if(s->phase>=1.0f)s->phase-=1.0f;
     return input+mix*(echo-input);
 }
+/* 9-slot work: a settled block in one call, with the ring position, LFO phase and
+ * read distance in locals and the knobs read once. Same arithmetic in the same
+ * order as n calls of frost_modulation_sample (bit-identical). */
+FROST_HOT FROST_LARGE_ONLY void frost_modulation_block(FrostModulation *s,const float *x,float *y,unsigned n,const float *p,unsigned flanger)
+{
+    const float p0=p[0],depth=p[1],p2=p[2],mix=flanger?0.5f:p2;
+    float *line=s->line.samples,phase=s->phase,dist=s->distance;unsigned position=s->position,valid=s->valid,i;
+    for(i=0;i<n;++i){
+        float input=x[i],triangle=phase<0.5f?4.0f*phase-1.0f:3.0f-4.0f*phase;
+        float lfo=triangle*(1.5f-0.5f*triangle*triangle);
+        float desired=(flanger?3.0f+2.5f*depth*lfo:15.0f+10.0f*depth*lfo)*44.1f;
+        float fraction,near,far,echo,write;unsigned distance,k;
+        if(dist==0.0f)dist=desired;
+        else if(desired>dist+0.5f)dist+=0.5f;
+        else if(desired<dist-0.5f)dist-=0.5f;
+        else dist=desired;
+        distance=(unsigned)dist;fraction=dist-(float)distance;
+        if(distance>valid)near=0.0f;else{k=position>=distance?position-distance:position+FROST_MOD_SAMPLES-distance;near=line[k];}
+        if(distance+1u>valid)far=0.0f;else{k=position>=distance+1u?position-(distance+1u):position+FROST_MOD_SAMPLES-(distance+1u);far=line[k];}
+        echo=near+fraction*(far-near);
+        write=input+(flanger?p2*echo:0.0f);
+        if(write>16.0f)write=16.0f;else if(write< -16.0f)write=-16.0f;
+        line[position]=write;
+        if(++position==FROST_MOD_SAMPLES)position=0;
+        if(valid<FROST_MOD_SAMPLES)++valid;
+        phase+=p0*(1.0f/44100.0f);if(phase>=1.0f)phase-=1.0f;
+        y[i]=input+mix*(echo-input);
+    }
+    s->phase=phase;s->distance=dist;s->position=position;s->valid=valid;
+}

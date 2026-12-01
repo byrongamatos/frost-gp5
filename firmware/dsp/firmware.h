@@ -243,7 +243,7 @@ FROST_COLD void frost_ovl_load(const void *chain)
     if(~frost_ovl_loaded_inv==want)return;
     frost_ovl_loaded_inv=~want;
     for(i=0;i<FROST_EFFECTS;++i)frost_ovl_kernel[i]=0;
-    frost_fcm_block_kernel=0;frost_amphead_block_kernel=0;frost_sl100_block_kernel=0;
+    frost_fcm_block_kernel=0;frost_amphead_block_kernel=0;frost_sl100_block_kernel=0;frost_ts_block_kernel=0;frost_dd3_block_kernel=0;
     for(m=0;m<sizeof frost_ovl_modules/sizeof frost_ovl_modules[0];++m){
         const FrostOvlModule *o=&frost_ovl_modules[m];unsigned used=0,n=(unsigned)(o->end-o->start);
         for(i=0;i<FROST_SLOTS;++i)if(frost_ovl_type(c->slots[i].type)==o->type)used=1;
@@ -255,6 +255,8 @@ FROST_COLD void frost_ovl_load(const void *chain)
         if(o->type==FROST_DELUXE)frost_amphead_block_kernel=(FrostBlockFn)(uintptr_t)(pos+((uintptr_t)frost_amphead_block-(uintptr_t)o->start));
         if(o->type==FROST_FCM)frost_fcm_block_kernel=(FrostFcmBlockFn)(uintptr_t)(pos+((uintptr_t)frost_fcm_block-(uintptr_t)o->start));
         if(o->type==FROST_SL100)frost_sl100_block_kernel=(FrostBlockFn)(uintptr_t)(pos+((uintptr_t)frost_sl100_block-(uintptr_t)o->start));
+        if(o->type==FROST_TS)frost_ts_block_kernel=(FrostBlockFn)(uintptr_t)(pos+((uintptr_t)frost_ts_block-(uintptr_t)o->start));
+        if(o->type==FROST_DD3)frost_dd3_block_kernel=(FrostBlockFn)(uintptr_t)(pos+((uintptr_t)frost_dd3_block-(uintptr_t)o->start));
         pos+=(n+7u)&~7u;
     }
     frost_ovl_loaded_bytes=(uint32_t)(pos-(uint8_t *)frost_ovl_pool);

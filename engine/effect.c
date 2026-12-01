@@ -44,6 +44,8 @@ static void delay_reset(FrostEffectState *s)
 FROST_HOT FROST_LARGE_ONLY static float delay_sample(FrostEffectState *s,float x,const float *p)
 {return frost_delay_sample(s->delay,x,p);}
 static void modulation_reset(FrostEffectState *s){frost_modulation_reset(s->modulation);}
+/* frost_chorus_block reads the FrostModulation pointer at the start of the state. */
+typedef char frost_chorus_block_state[offsetof(FrostEffectState,modulation)==0?1:-1];
 FROST_HOT FROST_LARGE_ONLY static float chorus_sample(FrostEffectState *s,float x,const float *p)
 {return frost_chorus_sample(s->modulation,x,p);}
 FROST_HOT FROST_LARGE_ONLY static float flanger_sample(FrostEffectState *s,float x,const float *p)
@@ -1015,6 +1017,10 @@ FROST_HOT FROST_CORE FROST_AUDIO_RAM unsigned frost_instance_process(FrostInstan
         case FROST_DELUXE:case FROST_TWIN:case FROST_AC30:case FROST_JC120:case FROST_JCM800:case FROST_RECTIFIER:case FROST_5150:
             if(frost_amphead_block_kernel)return fcm_settled(s,x,count,wet,frost_amphead_block_kernel);break;
         case FROST_SL100:if(frost_sl100_block_kernel)return fcm_settled(s,x,count,wet,frost_sl100_block_kernel);break;   /* beta.14 */
+        /* 9-slot work: TS, DIGI and CHORUS settle through block entries (bit-identical). */
+        case FROST_TS:if(frost_ts_block_kernel)return fcm_settled(s,x,count,wet,frost_ts_block_kernel);break;
+        case FROST_DD3:if(frost_dd3_block_kernel)return fcm_settled(s,x,count,wet,frost_dd3_block_kernel);break;
+        case FROST_CHORUS:return fcm_settled(s,x,count,wet,frost_chorus_block);
         default:
 #ifdef FROST_OVERLAYS
             if(s->type<FROST_EFFECTS && frost_ovl_kernel[s->type])return ovl_settled(s,x,count,wet,frost_ovl_kernel[s->type]);

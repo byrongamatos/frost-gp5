@@ -65,6 +65,36 @@ API int lib_rv6_block_matches(unsigned total,unsigned seed)
        memcmp(rv6_wa.model.z,rv6_wb.model.z,sizeof rv6_wa.model.z))return 2000000000;
     return -1;
 }
+/* 9-slot work: the TS, DIGI and CHORUS block entries against their per-sample
+ * kernels (random chunk lengths, knob changes between chunks, HOLD for DIGI).
+ * Returns -1 when every output sample and the final state match bit for bit. */
+static FrostDelay blk_da,blk_db;static FrostModulation blk_ma,blk_mb;
+API int lib_block_matches(unsigned type,unsigned total,unsigned seed)
+{
+    FrostEffectState a,b;unsigned i=0,k,n;uint32_t r=seed*2654435761u+1u;float in[64],ya[64],yb[64],p[8]={50,50,50,0,0,0,0,0};
+    memset(&a,0,sizeof a);memset(&b,0,sizeof b);
+    if(type==FROST_DD3){memset(&blk_da,0,sizeof blk_da);memset(&blk_db,0,sizeof blk_db);a.dd3.ring=&blk_da;b.dd3.ring=&blk_db;frost_dd3_reset(&a.dd3);frost_dd3_reset(&b.dd3);p[2]=120.0f;}
+    else if(type==FROST_CHORUS){memset(&blk_ma,0,sizeof blk_ma);memset(&blk_mb,0,sizeof blk_mb);a.modulation=&blk_ma;b.modulation=&blk_mb;p[0]=1.3f;p[1]=0.6f;p[2]=0.5f;}
+    else if(type!=FROST_TS)return -2;
+    while(i<total){
+        r=r*1664525u+1013904223u;n=1u+(r>>26)%64u;if(n>total-i)n=total-i;
+        if(((r>>9)&15u)==0){
+            if(type==FROST_CHORUS){p[0]=0.05f+(float)((r>>12)%496u)*0.01f;p[1]=(float)((r>>14)%101u)*0.01f;p[2]=(float)((r>>18)%101u)*0.01f;}
+            else{p[0]=(float)((r>>12)%101u);p[1]=(float)((r>>14)%101u)+0.25f;p[2]=type==FROST_DD3?13.0f+(float)((r>>16)%788u):(float)((r>>18)%101u);}
+        }
+        if(((r>>10)&31u)==0)p[3]=p[3]>0.5f?0.0f:1.0f;   /* TS MODEL / DIGI HOLD */
+        for(k=0;k<n;++k)in[k]=(i+k)%4000u<3?0.9f:0.3f*(float)((int)((i+k)*7919u%2001u)-1000)/1000.0f;
+        if(type==FROST_TS){for(k=0;k<n;++k)ya[k]=frost_ts_sample(&a.drive,in[k],p);frost_ts_block(&b,in,yb,n,p,0);}
+        else if(type==FROST_DD3){for(k=0;k<n;++k)ya[k]=frost_dd3_sample(&a.dd3,in[k],p);frost_dd3_block(&b,in,yb,n,p,0);}
+        else{for(k=0;k<n;++k)ya[k]=frost_chorus_sample(a.modulation,in[k],p);frost_chorus_block(&b,in,yb,n,p,0);}
+        for(k=0;k<n;++k)if(memcmp(&ya[k],&yb[k],sizeof(float)))return (int)(i+k);
+        i+=n;
+    }
+    if(type==FROST_TS && memcmp(&a.drive,&b.drive,sizeof a.drive))return 2000000000;
+    if(type==FROST_DD3 && (memcmp(&blk_da,&blk_db,sizeof blk_da) || memcmp(&a.dd3.distance,&b.dd3.distance,sizeof a.dd3-sizeof a.dd3.ring)))return 2000000001;
+    if(type==FROST_CHORUS && memcmp(&blk_ma,&blk_mb,sizeof blk_ma))return 2000000002;
+    return -1;
+}
 API unsigned lib_spring_samples(void){return frost_spring_samples();}
 API unsigned lib_reverb_capacity(void){return FROST_REVERB_SAMPLES;}
 API float lib_ge7_centre(unsigned i){return i<FROST_GE7_BANDS?frost_ge7_centres[i]:0.0f;}
