@@ -306,9 +306,7 @@ static void __attribute__((unused)) irl_poll(uint32_t now)
     /* Malformed completed frames are progress too. Do not re-arm mid-clock;
      * let the master's quiet interval provide a clean resync boundary. */
     if(irl.blocks+irl.refused!=irl_seen_blocks){irl_seen_blocks=irl.blocks+irl.refused;irl_quiet_since=now;irl_local_pending=0;return;}
-    /* After a local re-arm, give the DSP time to end its 41 ms pause and clock again before
-     * falling back to the commands (20 ms here sent half the re-arms down that path on the pedal). */
-    if((int32_t)(now-irl_quiet_since)>=(irl_local_pending?60:20)){
+    if((int32_t)(now-irl_quiet_since)>=20){
         /* 2026-12-01: quiet is normally the DSP's own resync pause (41 ms), so the wire stays idle
          * for a while yet: re-arm locally, without the two DSP commands (cold, ~40k cycles each on
          * the DSP; on a heavy chain they made the next block late and broke the link again). Only
