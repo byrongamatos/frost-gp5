@@ -25,10 +25,17 @@
              * TX continues below; do not fill that room with periodic reports. */
             unsigned blocked=frost_link_rx.ready && !frost_tx_dispatch_ready(&frost_link_tx,frost_link_rx.have);
             unsigned report=frost_link_tx.report_pending && frost_tx_room(&frost_link_tx)>=28u;
-            /* A6: only the heavy steps (a ready frame's dispatch, the platform report) wait for
-             * room before the next block; CRC progress on a partial frame is cheap. */
-            if(!blocked && (rx_work || report) && ((!frost_link_rx.ready && !report) ||
-               frost_service_room(frost_timing.last_end,frost_timing.records[FROST_TIMING_LAST].total,REG(0xE0001004u)))){
+            /* A6 experiment (off by default): only the heavy steps (a ready frame's dispatch, the
+             * platform report) wait for room before the next block. On the pedal (2026-12-01) it made
+             * heavy chains worse: commands cost 20-47k and reports 15-28k there (cold code), more than
+             * a heavy chain's ~23k gap, so everything waited, the controller's IR link went quiet and
+             * re-armed with more commands. Kept for measurements: -DFROST_SERVICE_GATE. */
+            if(!blocked && (rx_work || report)
+#ifdef FROST_SERVICE_GATE
+               && ((!frost_link_rx.ready && !report) ||
+               frost_service_room(frost_timing.last_end,frost_timing.records[FROST_TIMING_LAST].total,REG(0xE0001004u)))
+#endif
+               ){
                 frost_service_take(&frost_service);
                 if(report && !frost_link_rx.ready && (!rx_work || frost_link_tx.prefer_report)){
                     /* Same 24-byte unsolicited report envelope. App23s stores

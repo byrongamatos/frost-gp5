@@ -101,6 +101,7 @@ static inline void frost_service_take(FrostServiceWatch *w){w->slot_epoch=w->epo
  * or platform report) starts only if last block total + time since its end + RESERVE still
  * fits in the period; otherwise it waits for a later block. After PATIENCE blocks of waiting
  * it runs anyway (one late block at most), so commands never starve on an overfull chain. */
+#ifdef FROST_SERVICE_GATE
 #ifndef FROST_SERVICE_RESERVE
 #define FROST_SERVICE_RESERVE 12000u
 #endif
@@ -115,6 +116,7 @@ static inline unsigned frost_service_room(uint32_t last_end,uint32_t last_total,
     if(frost_service_waits>FROST_SERVICE_PATIENCE){frost_service_waits=0;++frost_service_forced;return 1;}
     return 0;
 }
+#endif
 FROST_COLD static inline void frost_timing_init(FrostTimingTrace *t)
 {unsigned i;FrostTimingRecord zero={0};for(i=0;i<FROST_TIMING_RECORDS;++i)t->records[i]=zero;t->blocks=t->last_end=0;frost_service_init(&frost_service);frost_load_init(&frost_load);}
 /* Called once per completed audio block, after the legacy timer's end point.

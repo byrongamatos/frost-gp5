@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <string.h>
 #define FROST_CONTROL_SCHEDULER 1
+#define FROST_SERVICE_GATE 1   /* the opt-in A6 gate is tested here */
 #include "firmware/dsp/link_rx.h"
 #include "firmware/dsp/link_tx.h"
 #include "firmware/dsp/timing_watch.h"
