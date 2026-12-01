@@ -13,11 +13,16 @@ FS=44100
 AT=10   # the delay reads only samples written since reset (as DIGI): not the very first
 def impulse(n,at=AT,a=.5):return [a if i==at else 0.0 for i in range(n)]
 def peaks(y,thr=1e-3):
-    """(index, value) of isolated echo peaks above thr."""
+    """(index, value) of isolated echo peaks above thr. The echo path runs at half rate
+    (2026-12-01), so an impulse echo is a short band-limited pulse with small side lobes:
+    local peaks closer than 8 samples are one echo (the largest)."""
     out=[]
     for i in range(1,len(y)-1):
         v=abs(y[i])
-        if v>thr and v>=abs(y[i-1]) and v>abs(y[i+1]):out.append((i,y[i]))
+        if v>thr and v>=abs(y[i-1]) and v>abs(y[i+1]):
+            if out and i-out[-1][0]<8:
+                if v>abs(out[-1][1]):out[-1]=(i,y[i])
+            else:out.append((i,y[i]))
     return out
 def energy(x):return sum(v*v for v in x)
 class Kernel(unittest.TestCase):
@@ -38,7 +43,7 @@ class Kernel(unittest.TestCase):
         c=self.c
         self.assertEqual(c.lib_name(PING),b'PING');self.assertEqual(c.lib_category(PING),2);self.assertEqual(c.lib_workspace(PING),2)
         self.assertEqual(c.lib_parameter_count(PING),5)
-        self.assertEqual([c.lib_bound(PING,0,i) for i in range(3)],[20.,375.,300.])   # TIME up to 375 ms (two hops in the 750 ms ring)
+        self.assertEqual([c.lib_bound(PING,0,i) for i in range(3)],[20.,400.,300.])   # TIME up to 400 ms (two hops in the 800 ms ring)
         self.assertEqual([c.lib_bound(PING,3,i) for i in range(3)],[0.,100.,100.])    # WIDTH full by default
         self.assertEqual([c.lib_bound(PING,4,i) for i in range(3)],[0.,1.,0.])        # TAIL last, OFF
         d=json.loads((ROOT/'web/effects.json').read_text())
@@ -51,7 +56,7 @@ class Kernel(unittest.TestCase):
         p=[i for i,_ in peaks(L[AT+1:])]   # i+1 = delay after the impulse
         hop=T*44.1
         self.assertEqual(len(p),4)                                            # T, 2T, 3T, 4T
-        for k,i in enumerate(p,1):self.assertAlmostEqual(i+1,k*hop,delta=3)
+        for k,i in enumerate(p,1):self.assertAlmostEqual(i+1,k*hop+4,delta=3)   # +4: half-rate echo path (0.09 ms)
         # each echo is F (0.97 x F.BACK) times the one before: a 200 Hz burst, which
         # the 7 kHz repeat filter leaves alone (a single-sample impulse would shrink)
         burst=[.3*math.sin(2*math.pi*200*i/FS) if AT<=i<AT+441 else 0. for i in range(n)]
@@ -64,8 +69,8 @@ class Kernel(unittest.TestCase):
         self.assertAlmostEqual(L[AT],.5,delta=1e-6);self.assertAlmostEqual(R[AT],.5,delta=1e-6)   # dry on both sides
         pl=[i+1 for i,_ in peaks(L[AT+1:])];pr=[i+1 for i,_ in peaks(R[AT+1:])]
         self.assertEqual(len(pl),2);self.assertEqual(len(pr),2)
-        self.assertAlmostEqual(pl[0],hop,delta=3);self.assertAlmostEqual(pl[1],3*hop,delta=3)   # odd echoes left
-        self.assertAlmostEqual(pr[0],2*hop,delta=3);self.assertAlmostEqual(pr[1],4*hop,delta=3) # even echoes right
+        self.assertAlmostEqual(pl[0],hop+4,delta=3);self.assertAlmostEqual(pl[1],3*hop+4,delta=3)   # odd echoes left (+4: half-rate path)
+        self.assertAlmostEqual(pr[0],2*hop+4,delta=3);self.assertAlmostEqual(pr[1],4*hop+4,delta=3) # even echoes right
         # the same echoes as the mono delay, just split between the sides
         M,_=self.render(impulse(n),{0:T,1:50,2:50,3:100},0)
         for a,b in zip(peaks(M[AT+1:]),sorted(peaks(L[AT+1:])+peaks(R[AT+1:]))):self.assertAlmostEqual(abs(a[1]),abs(b[1]),delta=2e-3)
@@ -78,7 +83,7 @@ class Kernel(unittest.TestCase):
             for a,b in zip(L,M):self.assertAlmostEqual(a,b,delta=1e-6)
     def test_long_feedback_stays_bounded(self):
         x=[.9*math.sin(2*math.pi*220*i/FS) for i in range(4*FS)]
-        L,R=self.render(x,{0:375,1:100,2:100,3:100},1)
+        L,R=self.render(x,{0:400,1:100,2:100,3:100},1)
         self.assertTrue(all(abs(v)<=8. for v in L+R))
 class ChainStereo(unittest.TestCase):
     @classmethod

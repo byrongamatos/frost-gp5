@@ -91,7 +91,7 @@ class LibraryTests(unittest.TestCase):
         # Workspace layouts fit inside the unchanged sample memories.
         for mode in range(5):self.assertLessEqual(c.lib_rv6_samples(mode),c.lib_reverb_capacity())
         self.assertLessEqual(c.lib_spring_samples(),c.lib_reverb_capacity())
-        self.assertEqual((c.lib_delay_bytes(),c.lib_mod_bytes(),c.lib_reverb_bytes()),(66716,4624,21232))
+        self.assertEqual((c.lib_delay_bytes(),c.lib_mod_bytes(),c.lib_reverb_bytes()),(44224,4624,21232))
     # ---------------- drives ----------------
     def test_drive_models_are_distinct_topologies(self):
         x=pluck(8192);outs={t:self.render(t,x) for t in DRIVES}
@@ -179,12 +179,12 @@ class LibraryTests(unittest.TestCase):
             if abs(y[i])>threshold and abs(y[i])>=abs(y[i-1]) and abs(y[i])>=abs(y[i+1]):peaks.append(i);i+=200
             else:i+=1
         return peaks
-    def test_dd3_time_feedback_and_750ms(self):
-        for ms in (13.,320.,750.):
+    def test_dd3_time_feedback_and_800ms(self):
+        for ms in (13.,320.,800.):
             x=[0.]*3000+[1.]+[0.]*80000
             y=self.render(DD3,x,{2:ms,1:50.,0:100.},settle=44100)
             peaks=self.impulse_times(y[3001:],.05)
-            self.assertAlmostEqual(peaks[0],ms*44.1,delta=3,msg=ms)
+            self.assertAlmostEqual(peaks[0],ms*44.1+4,delta=3,msg=ms)   # +4: half-rate echo path (0.09 ms)
         # F.BACK 50 -> each repeat at 0.97*0.5 of the previous (500 Hz burst, in band).
         burst=[.3*math.sin(2*math.pi*500*i/FS) if i<882 else 0. for i in range(44100)]
         y=self.render(DD3,burst,{2:320.,1:50.,0:100.},settle=44100);d=round(320*44.1)

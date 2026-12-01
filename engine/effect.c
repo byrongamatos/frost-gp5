@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include "effect.h"
 #include "hot_code.h"
 #include "../effects/gain/gain.h"
@@ -25,7 +26,21 @@ static void overdrive_reset(FrostEffectState *s)
 { frost_overdrive_reset(&s->overdrive); }
 FROST_HOT FROST_LARGE_ONLY static float overdrive_sample(FrostEffectState *s,float x,const float *p)
 { return frost_overdrive_sample(&s->overdrive,x,p); }
-static void delay_reset(FrostEffectState *s){frost_delay_reset(s->delay);}
+/* Boot-region callback (memory rule: its size must not change). frost_delay_reset, written so
+ * the base is one add of a modified immediate: with the ring's position under 64 KB
+ * (half-rate delays, 2026-12-01) GCC otherwise picks a movw sequence 12 bytes longer.
+ * Same stores, same order: position, valid, distance; the release build pads to the old 24 bytes. */
+typedef char frost_delay_reset_shape[(offsetof(FrostDelay,position)==FROST_DELAY_RESET_BASE+0x90u &&
+    offsetof(FrostDelay,valid)==FROST_DELAY_RESET_BASE+0x94u && offsetof(FrostDelay,distance)==FROST_DELAY_RESET_BASE+0x98u)?1:-1];
+static void delay_reset(FrostEffectState *s)
+{
+    char *b=(char *)s->delay+FROST_DELAY_RESET_BASE;
+    __asm__("" : "+r"(b));
+    *(unsigned *)(void *)(b+0x90u)=0;*(unsigned *)(void *)(b+0x94u)=0;*(float *)(void *)(b+0x98u)=0.0f;
+#if defined(__arm__) && defined(GP5_FIRMWARE)
+    __asm__ volatile("nop.w");   /* the old body was 24 bytes; this one is 20 without it */
+#endif
+}
 FROST_HOT FROST_LARGE_ONLY static float delay_sample(FrostEffectState *s,float x,const float *p)
 {return frost_delay_sample(s->delay,x,p);}
 static void modulation_reset(FrostEffectState *s){frost_modulation_reset(s->modulation);}

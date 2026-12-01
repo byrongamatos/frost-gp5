@@ -111,7 +111,7 @@ class DelayTests(unittest.TestCase):
         self.assertLess(max(abs(v) for v in y[-10000:]),1e-20)
         self.assertTrue(c.dl_guard(0))
     def test_resource_admission_is_atomic_and_binding_is_cold(self):
-        c=self.lib;self.assertEqual(c.dl_bytes(),66716)
+        c=self.lib;self.assertEqual(c.dl_bytes(),44224)   # 2026-12-01: half-rate int16 delays, 22,088-word ring
         self.assertEqual(self.configure(0,[5]),0) # unattached caller-owned memory
         self.assertEqual([c.fx_type(0,i) for i in range(6)],[0,1,2,3,255,255])
         self.assertEqual(c.dl_bind(0),1);self.assertEqual(self.configure(0,[5]),1)

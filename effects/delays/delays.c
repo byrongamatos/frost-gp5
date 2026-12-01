@@ -2,7 +2,6 @@
 #include "../common/frost_dsp.h"
 #include "../../engine/hot_code.h"
 #include "../../engine/overlay_far_on.h"
-#define DD3_SEAM 128.0f
 /* Time changes glide exponentially (~0.2 s to settle, at least 0.25 sample
  * per sample), giving the pitch-bend of a moving delay clock without the
  * multi-second crawl of a fixed slew on large jumps. First call snaps. */
@@ -16,7 +15,7 @@ static float delay_glide(float distance,float desired)
 void frost_dd3_reset(FrostDD3 *s)
 {
     s->distance=s->hold_length=s->hold_position=0.0f;s->lp[0]=s->lp[1]=0.0f;s->holding=0;
-    if(s->ring){s->ring->position=s->ring->valid=0;s->ring->distance=0.0f;}
+    if(s->ring){s->ring->position=s->ring->valid=0;s->ring->distance=0.0f;frost_dr_reset(&s->ring->rate);}
 }
 FROST_HOT FROST_NOINLINE static float dd3_tap(const FrostDelay *m,float distance)
 {
@@ -31,37 +30,53 @@ FROST_LARGE_ONLY float frost_ovl_dd3_tap(const FrostDelay *m,float d){return dd3
 static float (*volatile frost_far_dd3_tap)(const FrostDelay *,float)=frost_ovl_dd3_tap;
 #define dd3_tap(m,d) (frost_far_dd3_tap((m),(d)))
 #endif
-/* DD-3-style digital delay: 13..750 ms (manual: 12.5..800 ms, S/M/L ranges
+/* DD-3-style digital delay: 13..800 ms (manual: 12.5..800 ms, S/M/L ranges
  * folded into one ms control), F.BACK up to 0.97, ~7 kHz delay-path
  * bandwidth, direct sound always at unity with E.LEVEL echo level.
  * HOLD freezes the recording and loops the last TIME window (the manual's
  * HOLD mode, 200..800 ms there; any TIME here) with a 3 ms seam fade; the
  * live signal still passes. Releasing HOLD resumes normal delay. The FOOT
  * parameter selects whether the controller footswitch toggles bypass or acts
- * as a momentary HOLD for this block (documented controller mode). */
-FROST_HOT FROST_NOINLINE FROST_OVL(dd3) float frost_dd3_sample(FrostDD3 *s,float x,const float *p)
+ * as a momentary HOLD for this block (documented controller mode).
+ * Nine slots (2026-12-01): the echo path (ring, glide, HOLD, 7 kHz low-passes) runs
+ * at 22,050 Hz (frost_dr_*, delay.h); the dry signal and the mix stay at 44,100 Hz.
+ * Distances are in half-rate samples; echoes come 0.09 ms late (resampling), repeats stay exact. */
+#define DD3_SEAM_H 64.0f   /* 3 ms at the half rate */
+static inline __attribute__((always_inline)) float dd3_glide_h(float distance,float desired)
 {
-    FrostDelay *m=s->ring;float desired=p[2]*44.1f,echo,a=frost_onepole(7000.0f);
-    if(desired>33075.0f)desired=33075.0f;
-    s->distance=delay_glide(s->distance,desired);
+    float d=desired-distance,step=d*(1.0f/512.0f);   /* the same ~0.2 s at half the steps */
+    if(distance==0.0f)return desired;
+    if(step<0.25f && step>-0.25f)step=d>0.25f?0.25f:d< -0.25f?-0.25f:d;   /* slew ratio: unchanged */
+    return distance+step;
+}
+static inline __attribute__((always_inline)) float dd3_echo_h(FrostDD3 *s,FrostDelay *m,float u,const float *p)
+{
+    float desired=p[2]*22.05f,echo,a=FROST_DR_POLE(frost_onepole(7000.0f));
+    if(desired>17640.0f)desired=17640.0f;if(desired<1.0f)desired=1.0f;
+    s->distance=dd3_glide_h(s->distance,desired);
     if(p[3]>0.5f){
         float g;
-        if(!s->holding){s->holding=1;s->hold_length=s->distance<2205.0f?2205.0f:s->distance;s->hold_position=0.0f;
+        if(!s->holding){s->holding=1;s->hold_length=s->distance<1102.0f?1102.0f:s->distance;s->hold_position=0.0f;
             if(s->hold_length>(float)m->valid-2.0f)s->hold_length=(float)m->valid-2.0f;}
-        if(s->hold_length<2.0f)return x;
+        if(s->hold_length<2.0f)return 0.0f;
         echo=dd3_tap(m,s->hold_length-s->hold_position+1.0f);
-        g=frost_clampf(s->hold_position*(1.0f/DD3_SEAM),0.0f,1.0f);
-        if(s->hold_length-s->hold_position<DD3_SEAM)g*= (s->hold_length-s->hold_position)*(1.0f/DD3_SEAM);
+        g=frost_clampf(s->hold_position*(1.0f/DD3_SEAM_H),0.0f,1.0f);
+        if(s->hold_length-s->hold_position<DD3_SEAM_H)g*= (s->hold_length-s->hold_position)*(1.0f/DD3_SEAM_H);
         if(++s->hold_position>=s->hold_length)s->hold_position=0.0f;
-        echo=frost_lp(&s->lp[1],frost_lp(&s->lp[0],echo*g,a),a);
-        return frost_rail(x+1.2f*p[0]*0.01f*echo,8.0f);
+        return frost_lp(&s->lp[1],frost_lp(&s->lp[0],echo*g,a),a);
     }
     s->holding=0;
     echo=frost_lp(&s->lp[1],frost_lp(&s->lp[0],dd3_tap(m,s->distance),a),a);
-    m->line.pcm[m->position]=frost_pcm16(x+0.97f*p[1]*0.01f*echo);
+    m->line.pcm[m->position]=frost_pcm16(u+0.97f*p[1]*0.01f*echo);
     if(++m->position==FROST_DELAY_PCM)m->position=0;
     if(m->valid<FROST_DELAY_PCM)++m->valid;
-    return frost_rail(x+1.2f*p[0]*0.01f*echo,8.0f);
+    return echo;
+}
+FROST_HOT FROST_NOINLINE FROST_OVL(dd3) float frost_dd3_sample(FrostDD3 *s,float x,const float *p)
+{
+    FrostDelay *m=s->ring;float u=0.0f,echo=0.0f;unsigned odd=frost_dr_in(&m->rate,x,&u);
+    if(odd)echo=dd3_echo_h(s,m,u,p);
+    return frost_rail(x+1.2f*p[0]*0.01f*frost_dr_out(m->rate.a,echo,odd),8.0f);
 }
 void frost_dm2_reset(FrostDM2 *s)
 {
