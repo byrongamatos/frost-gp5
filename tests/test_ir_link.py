@@ -213,10 +213,11 @@ class RequiredRemoteTests(unittest.TestCase):
         self.assertEqual(c.ln_end_without_ir(),0)
 
 class ExchangeSpacingTests(unittest.TestCase):
-    """2026-12-01, nine slots: a late block is followed by a catch-up block whose exchange
-    starts early. On the pedal that caught the controller's SPI slave before it re-armed: the
-    link stayed shifted, the DSP paused it and the controller re-armed it (cabinet out for
-    0.1-0.2 s). The timed wire models the slave; FROST_IRL_MIN_GAP skips such an exchange."""
+    """2026-12-01, nine slots: the opt-in FROST_IRL_MIN_GAP against a modelled slave that
+    shifts when an exchange starts too soon after the previous one. On the pedal this model
+    did not explain the link breaking during edits on heavy chains (spacing down to ~207k was
+    harmless on a light chain), so the guard is off in the release; these tests keep the
+    opt-in path and the timed wire working."""
     def lib(self,guard):
         flags=['-DFROST_IR_FFT_PARTS=8u','-DFROST_IR_FFT_SPLIT_SPECTRUM=1','-DFROST_IRL_TIMED=1']+(['-DFROST_IRL_MIN_GAP=262000u'] if guard else [])
         c=ct.CDLL(str(build(ROOT/('build/ir_link_timed%d'%guard+('.dll' if os.name=='nt' else '.so')),ROOT/'tests/ir_link_host.c',

@@ -22,10 +22,9 @@ int frost_ovl_fits(const unsigned *types);
 #ifdef FROST_IR_LINK
 #define FROST_IRL_REQUIRE_REMOTE 1       /* playable chains budget for controller IR */
 #define FROST_IRL_CLOCK() REG(0xE0001004u)   /* DWT cycle counter */
-/* Shortest IR-link exchange spacing started (ir_link.h); the block period is 278,494. */
-#ifndef FROST_IRL_MIN_GAP
-#define FROST_IRL_MIN_GAP 262000u
-#endif
+/* IR-link exchange spacing below this counts as "near" in the link status (ir_link.h);
+ * the block period is 278,494. FROST_IRL_MIN_GAP (skip sooner exchanges) is opt-in. */
+#define FROST_IRL_NEAR_GAP 240000u
 #define FROST_EDIT_BLOCKS 1                     /* 31y9: block paths while knobs move */
 #define FROST_LOAD_ADMIT 1                      /* 32i: refuse chains over the DSP budget (engine/load_budget.h) */
 #define FROST_LINE_LATE_RELEASE 1378u          /* 31y14: overload mute releases after 2 s on time */

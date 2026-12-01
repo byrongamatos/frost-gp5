@@ -25,6 +25,9 @@ static unsigned ln_assets_busy;
  * default). An exchange started less than LN_SLAVE_REARM after the previous one catches the
  * slave before its interrupt re-armed it: the slave stays shifted, as on the pedal. */
 #define LN_SLAVE_REARM 262000u
+#ifndef FROST_IRL_NEAR_GAP
+#define FROST_IRL_NEAR_GAP 240000u
+#endif
 static uint32_t ln_clock,ln_next=278494u,ln_kick_clock,ln_kick_seen;
 #undef FROST_IRL_CLOCK
 #define FROST_IRL_CLOCK() ln_clock

@@ -32,6 +32,9 @@
 #define FROST_IRL_RESYNC_BAD 32u       /* 46 ms */
 #endif
 #define FROST_IRL_RESYNC_PAUSE 64u     /* 93 ms of silence on the wire */
+#ifndef FROST_IRL_NEAR_GAP
+#define FROST_IRL_NEAR_GAP 240000u
+#endif
 typedef struct {
     float out[FROST_IRL_STREAMS][FROST_IRL_BLOCK];    /* what the IR block mixes (gain-ramped) */
 #if defined(FROST_USB_AUDIO) && !defined(FROST_IRL_HOST)
@@ -288,21 +291,19 @@ FROST_AUDIO_RAM void frost_irl_send(void)
      * recording latency keeps Frost's original early IR exchange boundary. */
     for(n=0;n<FROST_IRL_BLOCK;++n)t[FROST_IRL_W_USB+n]=(int32_t)FROST_MEDIA_RECORD[n];
 #endif
-#ifdef FROST_IRL_MIN_GAP
-    /* Nine slots (2026-12-01): after a late block the catch-up block starts its exchange
-     * early. The controller (SPI slave) re-arms its DMA in an interrupt after each exchange;
-     * an exchange that starts before that catches the slave mid-frame, every later frame
-     * stays shifted, and recovery took 46 ms of bad frames + a 93 ms pause + a controller
-     * re-arm (two DSP commands), dropping the cabinet for 0.1-0.2 s per edit. Skipping one
-     * too-early exchange keeps the slave aligned: two refused frames, then in step. */
+    /* Exchange spacing statistics (0x7f4e status words 15/16). 2026-12-01: an opt-in
+     * FROST_IRL_MIN_GAP skips an exchange that would start sooner. On the pedal it did not
+     * stop the link breaking during edits on heavy chains, and on a light chain the spacing
+     * often drops to ~207k cycles with no harm, so it is off by default. */
     {uint32_t now=FROST_IRL_CLOCK(),gap=now-s->kick_at;
      if(s->kicked){
         if(gap<s->kick_min)s->kick_min=gap;
+#ifdef FROST_IRL_MIN_GAP
         if(gap<FROST_IRL_MIN_GAP){if(s->skip_block!=s->block){s->skip_block=s->block;++s->kick_skips;}return;}   /* blocks, not attempts */
-        if(gap<FROST_IRL_MIN_GAP+12000u)++s->kick_near;
+#endif
+        if(gap<FROST_IRL_NEAR_GAP)++s->kick_near;
      }
      s->kick_at=now;s->kicked=1;}
-#endif
     t[FROST_IRL_W_TAG]=(int32_t)s->block;
     FROST_IRL_KICK();s->started=1;s->written|=0x100u;  /* bit 8: sent this block */
 }
