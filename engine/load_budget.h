@@ -49,12 +49,15 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * overlay placement), OCD 56,104 -> 51,280, RAT 43,153 -> 36,789, DIST+
       * 39,656 -> 33,770, GE-7 38,134 -> 33,888, NS-2 34,574 -> 16,777. */
       3700,  8200,  6200, 23900, 10800, 23100,   /*  0.. 5 */
-     22600, 22500, 66900, 33300, 41200, 39300,   /*  6..11 */
+     /* 6 CHORUS, 9 TS, 17 DIGI: block entries (B4, 2026-12-01). Pedal, no-limit test image, quiet
+      * block total with the block removed from GATE BOOST TS EQ IR CHORUS DIGI SPACE (base 183.5k,
+      * two runs): TS 22,200 (was 33,300), CHORUS 17,000 (22,600), DIGI 20,000 (35,400); +100. */
+     17100, 22500, 66900, 22300, 41200, 39300,   /*  6..11 */
      /* 17 DIGI, 19 SPACE (HALL), 42 TAPE, 60 PING: half-rate echo/reverb paths (B1/B2, 2026-12-01),
       * pedal quiet block total with the block removed from the target chain (GATE BOOST TS EQ IR
       * CHORUS DIGI SPACE, no-limit test image): DIGI 35,400 (was costed 32,000, 9k under before
       * B2), SPACE HALL 42,300 (55,800 before B1), TAPE 32,200 and PING 28,300 swapped in for DIGI. */
-     27300, 51900, 42200, 37200, 35600, 35400,   /* 12..17 */
+     27300, 51900, 42200, 37200, 35600, 20100,   /* 12..17 */
      /* 22 WARM: 24,000 -> 29,000 (2026-12-01): in the nine-block IR sweep, WARM in place of TREM
       * (18,300) raised the quiet block total by 10.5k, not 5.7k. */
      55000, 42300, 68700, 18300, 29000, 28800,   /* 18..23 */
