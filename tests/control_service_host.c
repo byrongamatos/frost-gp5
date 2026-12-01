@@ -41,6 +41,7 @@ API void cs_init(void){
     frost_rx_init(&frost_link_rx);frost_tx_init(&frost_link_tx);frost_service_init(&frost_service);
     frost_load_init(&frost_load);memset(&frost_timing,0,sizeof frost_timing);
     frost_timing.last_end=100000;frost_service.epoch=1;
+    frost_service_wait_epoch=frost_service_waits=frost_service_deferred=frost_service_forced=0;
     clock_now=100000;tick=delay=read_have=read_pos=tx_block=dispatches=reports=slot_fast=0;
 }
 API void cs_feed(const uint8_t *p,unsigned n){while(n--)frost_rx_push(&frost_link_rx,buf,*p++,clock_now);}
@@ -51,6 +52,7 @@ API void cs_poll(unsigned offset,unsigned countflag,unsigned imposed_delay){
     uint32_t frost_svc=clock_now;
 #include "firmware/dsp/control_service.inc"
 }
+API void cs_total(unsigned t){frost_timing.records[FROST_TIMING_LAST].total=t;}   /* the last block's total cycles */
 API void cs_room(unsigned n,unsigned blocked){frost_link_tx.have=1024u-n;tx_block=blocked?16u:0u;}
 API unsigned cs_value(unsigned i){
     switch(i){
@@ -59,7 +61,8 @@ API unsigned cs_value(unsigned i){
     case 5:return frost_link_tx.report_pending;case 6:return frost_link_tx.rx_bytes_seen;
     case 7:return frost_link_tx.control_flags;case 8:return frost_link_rx.bad_crc;
     case 9:return frost_link_rx.accepted;case 10:return frost_link_tx.dropped;
-    case 11:return sizeof(FrostLinkTx);case 12:return slot_fast;default:return 0;
+    case 11:return sizeof(FrostLinkTx);case 12:return slot_fast;
+    case 13:return frost_service_deferred;case 14:return frost_service_forced;default:return 0;
     }
 }
 API unsigned cs_report(unsigned i){return i<24?report_payload[i]:0;}

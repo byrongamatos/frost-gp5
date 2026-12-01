@@ -96,6 +96,25 @@ static inline unsigned frost_service_open(const FrostServiceWatch *w,uint32_t la
     return w->slot_epoch!=w->epoch && since<FROST_SERVICE_WINDOW;
 }
 static inline void frost_service_take(FrostServiceWatch *w){w->slot_epoch=w->epoch;}
+/* A6 (nine slots): the idle gap after a block is the period minus that block's total, so a
+ * heavy chain leaves ~23k cycles, not the ~85k assumed above. A heavy step (command dispatch
+ * or platform report) starts only if last block total + time since its end + RESERVE still
+ * fits in the period; otherwise it waits for a later block. After PATIENCE blocks of waiting
+ * it runs anyway (one late block at most), so commands never starve on an overfull chain. */
+#ifndef FROST_SERVICE_RESERVE
+#define FROST_SERVICE_RESERVE 12000u
+#endif
+#define FROST_SERVICE_PERIOD 278494u      /* 64 samples at 44.1 kHz, DWT cycles (dsp_usage_wire.h) */
+#define FROST_SERVICE_PATIENCE 24u        /* blocks, ~35 ms */
+static uint32_t frost_service_wait_epoch,frost_service_waits,frost_service_deferred,frost_service_forced;
+static inline unsigned frost_service_room(uint32_t last_end,uint32_t last_total,uint32_t now)
+{
+    uint32_t since=now-last_end;
+    if(since>=FROST_SERVICE_STALE || last_total+since+FROST_SERVICE_RESERVE<=FROST_SERVICE_PERIOD){frost_service_waits=0;return 1;}
+    if(frost_service_wait_epoch!=frost_service.epoch){frost_service_wait_epoch=frost_service.epoch;++frost_service_waits;++frost_service_deferred;}
+    if(frost_service_waits>FROST_SERVICE_PATIENCE){frost_service_waits=0;++frost_service_forced;return 1;}
+    return 0;
+}
 FROST_COLD static inline void frost_timing_init(FrostTimingTrace *t)
 {unsigned i;FrostTimingRecord zero={0};for(i=0;i<FROST_TIMING_RECORDS;++i)t->records[i]=zero;t->blocks=t->last_end=0;frost_service_init(&frost_service);frost_load_init(&frost_load);}
 /* Called once per completed audio block, after the legacy timer's end point.

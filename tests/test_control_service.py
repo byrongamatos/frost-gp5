@@ -58,12 +58,30 @@ class ControlServiceTests(unittest.TestCase):
 
     def test_small_crc_and_dispatch_use_distinct_audio_epochs(self):
         self.feed(frame(b'\x40\x7f\x24\0'+bytes(32)))
-        for progress in (8,16,24,32):
-            self.step();self.assertEqual(self.c.cs_value(2),progress)
-            self.assertEqual(self.c.cs_value(0),0)
+        # A6: the nibble CRC checks a small frame in one step; dispatch takes the next epoch.
         self.step();self.assertEqual(self.c.cs_value(3),40)
         self.assertEqual(self.c.cs_value(0),0)
         self.step();self.assertEqual(self.c.cs_value(0),1)
+
+    def test_dispatch_waits_for_room_before_the_next_block_then_runs_anyway(self):
+        """A6: a heavy chain leaves little idle time; a ready frame waits for a block whose
+        total leaves the reserve, and after 24 blocks of waiting it runs regardless."""
+        request=frame(b'\x40\x7f\x24\0'+bytes(32))
+        self.c.cs_total(270000)                                 # 8.5k cycles of gap: no room
+        self.feed(request)
+        self.step();self.assertEqual(self.c.cs_value(3),40)    # CRC progress is not held back
+        for _ in range(24):self.step()
+        self.assertEqual((self.c.cs_value(0),self.c.cs_value(13),self.c.cs_value(14)),(0,24,0))
+        self.step();self.assertEqual((self.c.cs_value(0),self.c.cs_value(14)),(1,1))   # forced once
+        self.feed(request);self.step()
+        self.c.cs_total(250000);self.step()                     # 28k of gap: dispatches at once
+        self.assertEqual((self.c.cs_value(0),self.c.cs_value(14)),(2,1))
+
+    def test_report_also_waits_for_room(self):
+        self.c.cs_total(270000);self.step(report=1)
+        self.assertEqual(self.c.cs_value(1),0)
+        self.c.cs_total(200000);self.step(report=1)
+        self.assertEqual(self.c.cs_value(1),1)
 
     def test_large_frames_keep_original_crc_budget(self):
         self.feed(frame(b'\x40\x7f'+bytes(506)))

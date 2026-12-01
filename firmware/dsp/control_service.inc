@@ -25,7 +25,10 @@
              * TX continues below; do not fill that room with periodic reports. */
             unsigned blocked=frost_link_rx.ready && !frost_tx_dispatch_ready(&frost_link_tx,frost_link_rx.have);
             unsigned report=frost_link_tx.report_pending && frost_tx_room(&frost_link_tx)>=28u;
-            if(!blocked && (rx_work || report)){
+            /* A6: only the heavy steps (a ready frame's dispatch, the platform report) wait for
+             * room before the next block; CRC progress on a partial frame is cheap. */
+            if(!blocked && (rx_work || report) && ((!frost_link_rx.ready && !report) ||
+               frost_service_room(frost_timing.last_end,frost_timing.records[FROST_TIMING_LAST].total,REG(0xE0001004u)))){
                 frost_service_take(&frost_service);
                 if(report && !frost_link_rx.ready && (!rx_work || frost_link_tx.prefer_report)){
                     /* Same 24-byte unsolicited report envelope. App23s stores

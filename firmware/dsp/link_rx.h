@@ -1,6 +1,7 @@
 #ifndef FROST_LINK_RX_H
 #define FROST_LINK_RX_H
 #include "firmware/protocol/link_rx_wire.h"
+#include "link_crc.h"
 #define FROST_RX_CAPACITY 512u
 #define FROST_RX_HEADER_BUDGET 16u
 #define FROST_RX_CRC_BUDGET 64u
@@ -45,15 +46,8 @@ static inline unsigned frost_rx_next(FrostLinkRx *s,uint8_t *buf)
             ++pos;frost_rx_add(&s->discarded,1);s->progress=s->crc=0;continue;
         }
         if(s->have-pos<len)break;
-        while(s->progress<len-4 && work<
-#ifdef FROST_CONTROL_SCHEDULER
-              (len<=52u?8u:FROST_RX_CRC_BUDGET)
-#else
-              FROST_RX_CRC_BUDGET
-#endif
-              ){
-            unsigned bit;s->crc^=buf[pos+4+s->progress++];++work;
-            for(bit=0;bit<8;++bit)s->crc=(uint8_t)((s->crc&128u)?(s->crc<<1)^7u:s->crc<<1);
+        while(s->progress<len-4 && work<FROST_RX_CRC_BUDGET){   /* A6: nibble CRC, a small frame in one step */
+            s->crc=frost_crc8_byte((uint8_t)s->crc,buf[pos+4+s->progress++]);++work;
         }
         if(s->progress<len-4)break;
         if(s->crc==buf[pos]){s->ready=len;break;}

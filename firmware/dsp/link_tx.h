@@ -2,6 +2,7 @@
 #define FROST_LINK_TX_H
 #include "firmware/protocol/link_tx_wire.h"
 #include "engine/hot_code.h"
+#include "link_crc.h"
 #define FROST_TX_CAPACITY 1024u
 #define FROST_TX_MAX_PAYLOAD 508u
 #define FROST_TX_DISPATCH_RESERVE 516u /* One maximum512-byte frame plus literal4-byte ACK. */
@@ -29,12 +30,12 @@ static inline FROST_CTL_INLINE void frost_tx_committed(FrostLinkTx *s)
 {frost_tx_count(&s->frames);if(s->have>s->high_water)s->high_water=s->have;}
 static inline FROST_CTL_INLINE unsigned frost_tx_frame(FrostLinkTx *s,const uint8_t *p,unsigned n)
 {
-    unsigned i,b,len;uint8_t crc=0;
+    unsigned i,len;uint8_t crc=0;
     if(n>FROST_TX_MAX_PAYLOAD || (n && !p) || n+4u>frost_tx_room(s)){
         frost_tx_count(&s->dropped);return 0;
     }
     /* Capacity and size checked before reading payload or modifying the ring. */
-    for(i=0;i<n;++i){crc^=p[i];for(b=0;b<8;++b)crc=(uint8_t)((crc&128u)?((uint32_t)crc<<1)^7u:(uint32_t)crc<<1);}
+    for(i=0;i<n;++i)crc=frost_crc8_byte(crc,p[i]);
     len=n+4u;frost_tx_byte(s,crc);frost_tx_byte(s,(uint8_t)len);
     frost_tx_byte(s,(uint8_t)(len>>8));frost_tx_byte(s,1);
     for(i=0;i<n;++i)frost_tx_byte(s,p[i]);
