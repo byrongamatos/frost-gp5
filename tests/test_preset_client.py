@@ -160,6 +160,28 @@ class PresetClientTests(unittest.TestCase):
             self.assertEqual(c.ge_error(),5);self.assertEqual(c.ge_message(),b'DSP LIMIT');self.assertEqual(c.ge_value(1,6),1)
             c.ge_load_budget(10**9);self.assertEqual(c.ge_queue(1,6,0),1);self.settle();self.assertEqual(c.ge_value(1,6),0)
         finally:c.ge_load_budget(c.ge_load_default())
+    def test_nam_added_to_a_full_chain_starts_in_lite(self):
+        """9-slot work: a NAM that fits only as LITE is admitted in LITE (no 2X block
+        ever runs); the pedal and the website read LITE back. When even LITE does
+        not fit, DSP LIMIT as before."""
+        c=self.lib;c.ge_message.restype=ct.c_char_p;c.ge_actual_value.restype=ct.c_float
+        try:
+            c.ge_load_budget(10**9)
+            for slot,t in enumerate((57,3,17,19)):self.assertEqual(c.ge_type_change(slot,t),1);self.settle()
+            chain=c.ge_load_chain()
+            c.ge_load_budget(chain+42000)                       # NAM 2X (78,000) does not fit, LITE (39,700) does
+            self.assertEqual(c.ge_type_change(4,33),1);self.settle()
+            self.assertEqual(c.ge_error(),0);self.assertEqual(c.ge_type(4),33)
+            self.assertEqual(c.ge_actual_value(4,6),1.0);self.assertEqual(c.ge_value(4,6),1)   # DSP and controller: LITE
+            self.assertEqual(c.ge_queue(4,6,0),1);self.settle();self.assertEqual(c.ge_error(),5);self.assertEqual(c.ge_value(4,6),1)
+            self.assertEqual(c.ge_type_change(4,255),1);self.settle()
+            c.ge_load_budget(10**9);self.assertEqual(c.ge_type_change(4,33),1);self.settle()
+            self.assertEqual(c.ge_actual_value(4,6),0.0)       # room for 2X: the default 2X
+            self.assertEqual(c.ge_type_change(4,255),1);self.settle()
+            c.ge_load_budget(chain+30000)                       # not even LITE fits
+            self.assertEqual(c.ge_type_change(4,33),1);self.settle()
+            self.assertEqual(c.ge_error(),5);self.assertEqual(c.ge_message(),b'DSP LIMIT');self.assertEqual(c.ge_type(4),255)
+        finally:c.ge_load_budget(c.ge_load_default())
     def open_bank(self):
         c=self.lib;c.ge_press();c.ge_turn(-1);c.ge_press();self.assertEqual(c.ge_view(),3)
     def test_all_profiles_reach_real_dsp_assets_policies_parameters_and_mute(self):

@@ -355,6 +355,7 @@ DSP, so a long chain with NAM fits more easily. High notes played with a lot
 of gain can sound slightly harsher in LITE; most playing sounds the same.
 Switching QUALITY makes a short click, so set it before the gig rather than
 while playing. Switching back to 2X on a full chain is refused with DSP LIMIT.
+A NAM block added to a chain with no room for 2X starts in LITE.
 
 ### Add a capture model
 

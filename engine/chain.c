@@ -119,7 +119,9 @@ FROST_COLD int frost_chain_request_route(FrostChain *s,const unsigned *types,con
     /* Stage all source fields before later processing can mutate slot state. */
     for(i=0;i<FROST_SLOTS;++i){s->pending_types[i]=next_types[i];s->pending_order[i]=next_order[i];}
     s->pending_preset_active=0;
-    s->pending_policy_slot=FROST_SLOTS;
+    /* pending_policy_value is free during a route change: it carries the NAM LITE mask
+     * (frost_chain_route_lite), cleared here. */
+    s->pending_policy_slot=FROST_SLOTS;s->pending_policy_value=0;
     s->pending_pre_count=pre_count;s->fade_position=0;s->transition=FROST_ROUTE_OUT;
     return 1;
 }
@@ -156,6 +158,9 @@ FROST_RECALL_COMMIT_RAM FROST_COLD static void frost_chain_commit_route(FrostCha
                 workspace=&s->modulation_pool[j];mod_used|=1u<<j;break;
             }
             frost_instance_init_workspace(&s->slots[i],type,workspace);
+            /* 9-slot work: a new NAM admitted only as LITE starts in LITE (QUALITY, parameter 6). */
+            if(type==FROST_FCM && s->pending_policy_slot>=FROST_SLOTS && ((s->pending_policy_value>>i)&1u))
+                s->slots[i].target[6]=s->slots[i].current[6]=1.0f;
             initialized|=1u<<i;
             s->slots[i].bypass_policy=policy;
         }

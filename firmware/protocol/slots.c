@@ -45,9 +45,18 @@ FROST_COLD unsigned frost_slots_request_route(FrostSlotProtocol *s,FrostChain *c
     if(!FROST_ROUTE_ADMIT(types))return FROST_SLOT_CHAIN_FULL;
 #endif
 #ifdef FROST_LOAD_ADMIT
-    {unsigned modes[FROST_SLOTS];frost_slots_modes(chain,types,modes);if(!frost_load_fits_modes(types,modes))return FROST_SLOT_DSP_LIMIT;}
+    unsigned lite=0;
+    {unsigned i,modes[FROST_SLOTS];frost_slots_modes(chain,types,modes);
+     if(!frost_load_fits_modes(types,modes)){
+         /* 9-slot work: a NAM added to a full chain starts in LITE when that fits. */
+         for(i=0;i<FROST_SLOTS;++i)if(types[i]==FROST_FCM && chain->slots[i].type!=FROST_FCM){modes[i]=1u;lite|=1u<<i;}
+         if(!lite || !frost_load_fits_modes(types,modes))return FROST_SLOT_DSP_LIMIT;
+     }}
 #endif
     if(!frost_chain_request_route(chain,types,order,pre_count))return FROST_SLOT_BAD_ROUTE;
+#ifdef FROST_LOAD_ADMIT
+    chain->pending_policy_value=lite;   /* applied at the route commit (engine/chain.c) */
+#endif
     frost_slots_legacy_changed(s);return FROST_SLOT_APPLIED;
 }
 FROST_COLD unsigned frost_slots_request_preset(FrostSlotProtocol *s,FrostChain *chain,const FrostPreset *preset,uint32_t expected_revision)

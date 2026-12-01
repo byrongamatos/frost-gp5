@@ -36,7 +36,7 @@ typedef struct {
     uint32_t recall_token; /* negotiated pre-fade owner; zero for ordinary routes */
     FrostPreset pending_preset;
     unsigned pending_preset_active;
-    unsigned pending_policy_slot,pending_policy_value;
+    unsigned pending_policy_slot,pending_policy_value;   /* during a route change: NAM LITE slot mask */
 } FrostChain;
 /* Contains internal workspace pointers: never memcpy/move an initialized
  * chain. Initialize each chain at its final address. */
