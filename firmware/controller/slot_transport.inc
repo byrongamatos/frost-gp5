@@ -5,7 +5,7 @@ if (dsp_ctl_step == DSP_CTL_DONE && (!fw_editor_interval() || (int32_t)(gp5_ms()
     extern int fw_editor_reply(const uint8_t *,unsigned);
     extern void fw_editor_transport_status(unsigned);
     extern unsigned fw_editor_ready(void);
-    uint8_t request[FROST_QUICK_MAX_BYTES],reply[FROST_SLOT_REPLY_BYTES],status;
+    uint8_t request[FROST_QUICK_MAX_BYTES],reply[FROST_ROUTE_STATUS_REPLY_BYTES>FROST_SLOT_REPLY_BYTES?FROST_ROUTE_STATUS_REPLY_BYTES:FROST_SLOT_REPLY_BYTES],status;
     unsigned n=fw_editor_request(request);
     if (n) {
         unsigned received=dsp_link_raw(request,n,reply,sizeof reply,100,&status);

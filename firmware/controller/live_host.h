@@ -12,7 +12,7 @@
  *   7E 16 slot on     enable/bypass                                  -> 7E 16 ok
  *   7E 17 slot type   change the slot's effect type (255 = empty)    -> 7E 17 ok
  *   7E 19 slot        IR CAB: ok slot cab busy error exists name[16]
- *   7E 1A slot cab    set IR CAB 0..63 through the pedal asset client -> 7E 1A ok
+ *   7E 1A slot cab    set IR CAB 0..FROST_IR_SLOTS (63, or 42 above six slots) -> 7E 1A ok
  * 7E 1F (chain order) and 7E 20 (save live sound to a preset) are handled in
  * slot_editor.h fw_files_host (32p).
  * ok = 1 accepted, 0 refused (busy, bad slot/parameter). Values use the
@@ -42,7 +42,7 @@ static unsigned live_host(const uint8_t *q,unsigned n,uint8_t *pl,unsigned max)
         pl[24]=(uint8_t)globals.cab_override;return 25;
     }
     if(q[1]==0x1a && n==4){
-        if(editor.types[slot]==FROST_IR && q[3]<64u && fw_editor_ready() && editor_editable(&editor)){
+        if(editor.types[slot]==FROST_IR && q[3]<=FROST_IR_SLOTS && fw_editor_ready() && editor_editable(&editor)){
             ir_cabs[slot]=q[3];ir_file_client.held_cab[slot]=64;ir_file_client.next_check=0;changed=1;++generation;ok=1;
         }
         pl[2]=(uint8_t)ok;return 3;

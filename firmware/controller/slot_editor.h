@@ -593,6 +593,9 @@ void fw_init(void)
     globals_load();globals_apply_direct_monitor();globals_apply_bluetooth();setlist_init();global_client_init(&global_client,gp5_ms());globals_apply_backlight();
     settings_menu=settings_pos=0;settings_row=settings_dirty=settings_confirm=para_down=para_long=last_preset_dirty=boot_load_done=0;current_preset=globals.last_preset;
     ctl_mask=recall_ctl_mask=ctl_pending=0;{unsigned i;for(i=0;i<FROST_SLOT_COUNT;++i)ctl_types[i]=FROST_EMPTY;}
+#if FROST_SLOT_COUNT>6u
+    store_migrate_done=store_migrate_group=0;   /* check the storage upgrade at every start */
+#endif
     para_down_ms=last_input_ms=gp5_ms();recall_pending=editor_transport_status=0;
     tuner_client_init(&tuner_client,gp5_ms());foot_down=foot_long=foot_pending=tuner_ref_dirty=tuner_ref_unlocked=0;foot_down_ms=gp5_ms();tuner_home=CHAIN;
     editor_init(&editor,gp5_ms());selected=1;view=home_view();parameter=choice=changed=0;pick_category=pick_model=foot_held=0;
@@ -729,8 +732,8 @@ static int fw_flash_load(unsigned preset)
     for(k=0;k<FROST_PST_BYTES;++k)rec[k]=FROST_FILE_AT(r)[k];
     if(!store_record_to_words(rec,load_words))return 0;
     for(k=0;k<FROST_SLOT_COUNT;++k)if(load_words[FROST_PW_TYPES+k]==FROST_IR && b<2u){
-        unsigned ref=rec[248+2*b]|rec[249+2*b]<<8;++b;
-        if(ref<63u){
+        unsigned ref=rec[store_rec_refs(rec)+2*b]|rec[store_rec_refs(rec)+1+2*b]<<8;++b;
+        if(ref<FROST_IR_SLOTS){
             uint32_t crc=0,r=store_ir_record(ref,&crc);custom_ir|=1u<<k;
             /* Keep the previous cabinet during the route fade, as compact
              * legacy recall does. Changed cabinets still upload afterward. */
@@ -741,11 +744,11 @@ static int fw_flash_load(unsigned preset)
         }
     }
     if(!preset_client_start_quick_assets(&preset_client,&editor,load_words,editor.revision,retain_ir))return 0;
-    recall_ctl_mask=rec[27]&63u;recall_pending=1;recall_previous=current_preset;for(k=0;k<FROST_SLOT_COUNT;++k)recall_old_cabs[k]=ir_cabs[k];
+    recall_ctl_mask=store_rec_ctl(rec)&((1u<<FROST_SLOT_COUNT)-1u);recall_pending=1;recall_previous=current_preset;for(k=0;k<FROST_SLOT_COUNT;++k)recall_old_cabs[k]=ir_cabs[k];
     {unsigned b=0;for(k=0;k<FROST_SLOT_COUNT;++k){
         unsigned ref=0xffffu;
-        if(load_words[FROST_PW_TYPES+k]==FROST_IR && b<2){ref=rec[248+2*b]|rec[249+2*b]<<8;++b;}
-        ir_cabs[k]=ref<63?ref+1u:0;
+        if(load_words[FROST_PW_TYPES+k]==FROST_IR && b<2){ref=rec[store_rec_refs(rec)+2*b]|rec[store_rec_refs(rec)+1+2*b]<<8;++b;}
+        ir_cabs[k]=ref<FROST_IR_SLOTS?ref+1u:0;
         ir_file_client.types[k]=load_words[FROST_PW_TYPES+k];
         if(!(preset_client.quick && (reuse_ir&(1u<<k)))){
             ir_file_client.held_cab[k]=preset_client.quick && !(custom_ir&(1u<<k))?0u:64u;ir_file_client.held_crc[k]=0;
@@ -1261,7 +1264,7 @@ void fw_para_turn(int detents)
     }
     else if(row_kind(e,parameter,0)==ROW_CTL){choice=(unsigned)(((int)choice+detents%2+2)%2);}
     else if(row_kind(e,parameter,0)==ROW_REMOVE)view=PARAMETERS;          /* turning cancels the removal */
-    else if(row_kind(e,parameter,0)==ROW_CAB){choice=(unsigned)(((int)choice+detents%64+64)%64);}
+    else if(row_kind(e,parameter,0)==ROW_CAB){choice=(unsigned)(((int)choice+detents%(int)(FROST_IR_SLOTS+1u)+(int)(FROST_IR_SLOTS+1u))%(int)(FROST_IR_SLOTS+1u));}
     else if(editor_editable(&editor)){
         unsigned pk=0,kind=row_kind(e,parameter,&pk);
         if(kind==ROW_PARAM){
@@ -1290,6 +1293,9 @@ int fw_draw(unsigned knob,int force)
         uint32_t now=gp5_ms();
 #ifdef FROST_IR_LINK
         irl_poll(now);
+#endif
+#if FROST_SLOT_COUNT>6u
+        if(fw_editor_ready() && store_migrate_tick(now)){++generation;return 1;}   /* six-slot storage upgrade */
 #endif
 #ifdef FROST_FACTORY_PRESETS
         if(!factory_checked && fw_editor_ready()){

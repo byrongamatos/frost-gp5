@@ -247,6 +247,17 @@ API int ge_muted(void){int32_t x[64]={0},l[64],r[64];unsigned i,before=reply_cou
 API unsigned ge_host(const uint8_t *q,unsigned n,uint8_t *out)
 {static uint8_t pl[100];unsigned r,i;pl[0]=0x7e;pl[1]=n>=2?q[1]:0;r=fw_files_host(q,n,pl,sizeof pl);for(i=0;i<r && i<100;++i)out[i]=pl[i];return r;}
 API unsigned ge_files_byte(unsigned off){return off<sizeof(host_files)?host_files[off]:0;}
+/* 9-slot work: carry a whole simulated flash between builds with different slot counts. */
+API unsigned ge_files_size(void){return sizeof(host_files);}
+API void ge_files_get(uint8_t *out){unsigned k;for(k=0;k<sizeof(host_files);++k)out[k]=host_files[k];}
+API void ge_files_set(const uint8_t *in){unsigned k;for(k=0;k<sizeof(host_files);++k)host_files[k]=in[k];++files_epoch;}
+API unsigned ge_slot_count(void){return FROST_SLOT_COUNT;}
+API unsigned ge_make_ir_group(unsigned g){char name[8];unsigned k;name[0]='i';name[1]='r';name[2]='-';name[3]=(char)('0'+g/10u);name[4]=(char)('0'+g%10u);name[5]=name[6]=name[7]=0;
+ for(k=0;k<3u*FROST_IR_RECORD_BYTES;++k)store_buf[k]=(uint8_t)k;return (unsigned)store_write_group(FROST_IR_FIRM,name,3u*FROST_IR_RECORD_BYTES);}
+API unsigned ge_ir_slots(void){return FROST_IR_SLOTS;}
+API unsigned ge_file_exists(unsigned ir,unsigned g){char name[8];
+ if(ir){name[0]='i';name[1]='r';name[2]='-';name[3]=(char)('0'+g/10u);name[4]=(char)('0'+g%10u);name[5]=name[6]=name[7]=0;return files_find(FROST_IR_FIRM,name)!=0;}
+ store_group_name(name,'p','s',(char)(g>=100u?'n':'t'),g%100u);return files_find(FROST_PST_FIRM,name)!=0;}
 API unsigned ge_rx_resets(void){return host_rx_resets;}
 API unsigned ge_fcm_client(unsigned field)
 {FrostFcmClient *c=&fcm_client;unsigned v[]={c->state,c->known,c->held_index,c->held_crc,c->failures,c->index,c->crc};return field<7?v[field]:0;}
