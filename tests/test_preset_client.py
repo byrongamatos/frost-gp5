@@ -114,9 +114,10 @@ class PresetClientTests(unittest.TestCase):
         # beta.10: the old Singing Lead (SCREAM, SPACE PLATE) overloaded while playing (272-278k measured).
         # 9-slot AMP kernels: UK-800 measured 81,680 -> 56,325 on the pedal, so it now fits (247,300; 234,700 after the reverb work and the measured 19k base).
         old=[dict(type=9,params={}),dict(type=49,params={}),dict(type=3,params={}),dict(type=17,params={}),dict(type=19,params={'MODE':2})]
-        self.assertEqual(est_modes(old),234700);self.assertLessEqual(est_modes(old),budget)
-        # ...but the same chain with the costliest SPACE mode does not.
-        old[-1]=dict(type=19,params={'MODE':4});self.assertGreater(est_modes(old),budget)
+        # Nine slots (2026-12-01): the budget is 220,000 (IR-link sweep), so this chain is refused again.
+        self.assertEqual(est_modes(old),234700);self.assertGreater(est_modes(old),budget)
+        old[-1]=dict(type=19,params={'MODE':1});self.assertEqual(est_modes(old),220400);self.assertGreater(est_modes(old),budget)   # HALL: just over
+        old[-1]=dict(type=19,params={'MODE':0});self.assertLessEqual(est_modes(old),budget)                                         # ROOM: 218,300 fits
     def test_space_mode_edit_is_refused_when_the_chain_would_not_fit(self):
         """beta.10: SPACE MODE costs 61-106k cycles (measured while playing). On a
         full chain a costlier MODE is refused with the DSP LIMIT popup and the

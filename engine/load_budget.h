@@ -3,8 +3,8 @@
 /* 32i DSP load admission. A route or preset is refused (FROST_SLOT_DSP_LIMIT,
  * "DSP LIMIT" on the pedal) when its estimated DSP cycles per 64-sample block
  * exceed FROST_LOAD_BUDGET_CYCLES. The block deadline is 278,494 cycles (100%
- * on the DSP meter); the budget keeps ~10% for knob-edit paths, commands and
- * route fades.
+ * on the DSP meter); the budget keeps room for the work outside the effects
+ * (~30-40k: audio I/O, IR link, line stage), knob-edit commands and route fades.
  *
  * Estimate = FROST_LOAD_BASE_CYCLES + sum of the per-type costs of every
  * non-empty slot (bypassed slots included: they can be switched on later).
@@ -30,7 +30,12 @@
  * measured 18,583 max / 15,473 mean on the pedal (load meter, idle, no
  * commands); was an estimate of 20,000. */
 #define FROST_LOAD_BASE_CYCLES 19000u
-#define FROST_LOAD_BUDGET_DEFAULT 250000u   /* ~90% of the block deadline */
+/* Nine slots (2026-12-01): 250,000 admitted chains that broke the controller IR link on every
+ * edit and even idle. Pedal sweep of nine-block IR chains with single edits (A7b, silent): quiet
+ * block total <= ~245k stays clean, ~256k breaks; total ~= estimate + 32..40k. 220,000 keeps every
+ * factory preset loadable (highest: AMBIENT BLOOM 218,100, NASHVILLE SNAP 218,000; both measured
+ * clean, totals 236k/228k) and refuses the 256k sweep chain (220,300 with WARM corrected). */
+#define FROST_LOAD_BUDGET_DEFAULT 220000u
 #ifndef FROST_LOAD_BUDGET_CYCLES
 #define FROST_LOAD_BUDGET_CYCLES FROST_LOAD_BUDGET_DEFAULT
 #endif
@@ -46,7 +51,9 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       3700,  8200,  6200, 23900, 10800, 23100,   /*  0.. 5 */
      22600, 22500, 66900, 33300, 41200, 39300,   /*  6..11 */
      27300, 51900, 42200, 37200, 35600, 32000,   /* 12..17 */
-     55000, 55700, 68700, 18300, 24000, 28800,   /* 18..23 */
+     /* 22 WARM: 24,000 -> 29,000 (2026-12-01): in the nine-block IR sweep, WARM in place of TREM
+      * (18,300) raised the quiet block total by 10.5k, not 5.7k. */
+     55000, 55700, 68700, 18300, 29000, 28800,   /* 18..23 */
      /* 28 OCTAVE, 34 DROP: beta.15 splicing shifters (effects/common/pitch_shift.h).
       * NOT yet measured on the pedal: the old pedal maxima (110,700 / 33,500)
       * scaled by the new/old Cortex-M4 emulator block maxima
