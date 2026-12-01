@@ -114,7 +114,7 @@ class PresetClientTests(unittest.TestCase):
         # beta.10: the old Singing Lead (SCREAM, SPACE PLATE) overloaded while playing (272-278k measured).
         # 9-slot AMP kernels: UK-800 measured 81,680 -> 56,325 on the pedal, so it now fits (247,300; 234,700 after the reverb work and the measured 19k base).
         old=[dict(type=9,params={}),dict(type=49,params={}),dict(type=3,params={}),dict(type=17,params={}),dict(type=19,params={'MODE':2})]
-        # Nine slots (2026-12-01): the budget is 220,000 (IR-link sweep), so this chain is refused again.
+        # Nine slots (2026-12-01): budget 220,000 (IR-link sweep); 230,000 since the 2026-12-02 variant sweep.
         # Half-rate SPACE/DIGI (B1/B2) and the TS/DIGI block entries (B4), all measured: PLATE, HALL and ROOM fit.
         self.assertEqual(est_modes(old),195000);self.assertLessEqual(est_modes(old),budget)
         old[-1]=dict(type=19,params={'MODE':1});self.assertEqual(est_modes(old),184100);self.assertLessEqual(est_modes(old),budget)  # HALL
@@ -130,6 +130,15 @@ class PresetClientTests(unittest.TestCase):
         live=[dict(type=t,params={}) for t in (1,57,9,2,33,3,6,17,19)]
         self.assertGreater(est_modes(live),budget)
         live[4]=dict(type=33,params={'QUALITY':1});self.assertLessEqual(est_modes(live),budget)
+        # 2026-12-02 variant sweep (quiet totals, all clean up to 245k): budget 230,000.
+        self.assertEqual(budget,230000)
+        def swap(i,t,mode=None):
+            v=list(live);v[i]=dict(type=t,params={} if mode is None else {'MODE':mode});return est_modes(v)
+        for t in (11,10,14,15,56,62,64):self.assertLessEqual(swap(2,t),budget,t)        # KLON BD-2 DS-1 RAT MUFF YELLOW SAW (<= 229.8k)
+        for t in (13,63,65):self.assertGreater(swap(2,t),budget,t)                       # OCD MEGA BLAST (231-239k)
+        self.assertGreater(swap(7,42),budget);self.assertGreater(swap(7,18),budget)        # TAPE 233.1k and BBD 244.8k: refused
+        self.assertEqual(swap(7,42)-swap(7,17),46500-20100)
+        self.assertGreater(swap(8,19,4),budget);self.assertLessEqual(swap(8,19,2),budget) # SHIMMER 251.8k refused, PLATE fits
     def test_space_mode_edit_is_refused_when_the_chain_would_not_fit(self):
         """beta.10: SPACE MODE costs 61-106k cycles (measured while playing). On a
         full chain a costlier MODE is refused with the DSP LIMIT popup and the

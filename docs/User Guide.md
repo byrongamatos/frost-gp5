@@ -222,7 +222,7 @@ that does not fit is not loaded. Replace one of the larger effects.
 
 The pedal also estimates the processing load of a chain before it plays, from
 costs measured for each effect while playing guitar. A chain estimated above
-about 79% of the DSP is refused with **DSP LIMIT**, so it does not overload,
+about 83% of the DSP is refused with **DSP LIMIT**, so it does not overload,
 crackle or mute. The rest is kept for the work around the effects and for
 knob edits: on a fuller chain, turning a knob could make the cabinet IR drop out. The heaviest effects are OCTAVE (about 52% on its own), NAM
 capture (about 28% at 2X), the UK-800, CALI and BROWN heads (about 29%) and the

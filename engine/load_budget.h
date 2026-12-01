@@ -35,7 +35,11 @@
  * block total <= ~245k stays clean, ~256k breaks; total ~= estimate + 32..40k. 220,000 keeps every
  * factory preset loadable (highest: AMBIENT BLOOM 218,100, NASHVILLE SNAP 218,000; both measured
  * clean, totals 236k/228k) and refuses the 256k sweep chain (220,300 with WARM corrected). */
-#define FROST_LOAD_BUDGET_DEFAULT 220000u
+/* 2026-12-02: 230,000. After the 9-slot speed work the table tracks the measured quiet total
+ * within ~5k (variant sweep of the live chain GATE BOOST drive EQ NAM-LITE IR mod delay reverb,
+ * 27 chains, no late blocks, 0/12 IR-link breaks up to 245k), no longer estimate + 32..40k.
+ * 230,000 keeps >= ~12k under the ~245k edit-safe total for playing. */
+#define FROST_LOAD_BUDGET_DEFAULT 230000u
 #ifndef FROST_LOAD_BUDGET_CYCLES
 #define FROST_LOAD_BUDGET_CYCLES FROST_LOAD_BUDGET_DEFAULT
 #endif
@@ -76,7 +80,9 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * maximum), US-DLX 51,545 -> 37,548, JAZZ 51,581 -> 35,575, NAM 84,735 ->
       * 74,492. US-DLX, JAZZ and NAM: the old table value scaled by after/before,
       * rounded up; US-DBL 35,575 and CHIME 35,569 (after only): +6%. */
-     32200, 42200, 45800, 39200, 37800, 37800,   /* 42..47 */
+     /* 42 TAPE: 46,500 (2026-12-02): in the variant sweep TAPE in place of DIGI measured 233.1k
+      * against an estimate of 218.8k (the B2 swap value was 14.3k low). */
+     46500, 42200, 45800, 39200, 37800, 37800,   /* 42..47 */
      37600, 56500, 56500, 56500,   /* 48..51 */
      /* 52..58 ROTARY RING CRUSH H-TREM MUFF BOOST SWELL */
      32900, 13100,  9700, 18700, 36100,  7900, 16200,
