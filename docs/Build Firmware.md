@@ -196,8 +196,8 @@ it erases `ir-14..ir-20`, rebuilds `psn-*` from the `pst-*` records with blocks
 7–9 empty, then erases `pst-*`; a power cut repeats the unfinished step.
 `tools/frost_store.py` and `web/store.js` convert records the same way
 (`tests/test_nine_slot_storage.py` checks all three against each other).
-The DIGI/TAPE delay line is 750 ms (PING 375 ms per hop) to fit nine slots in
-the DSP's LARGE RAM; stored longer times recall at the limit.
+The DIGI/TAPE delay line holds 800 ms (PING 400 ms per hop) in the DSP's LARGE RAM
+with nine slots: the echo paths run at 22,050 Hz, so the line needs half the memory.
 
 To verify the actual release file through the website flasher simulation:
 

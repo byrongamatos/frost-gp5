@@ -260,8 +260,8 @@ stereo effect plays.
   and modulation may follow it and keep the stereo spread. If an amp, drive,
   cab, pitch or dynamics block comes after PING, it plays mono (the stereo
   echoes would skip that block otherwise); move PING after it to get stereo.
-- PING's TIME is the time between echoes, up to 375 ms: each side repeats at
-  twice that. (DIGI and TAPE go up to 750 ms; they share the same delay memory.)
+- PING's TIME is the time between echoes, up to 400 ms: each side repeats at
+  twice that. (DIGI and TAPE go up to 800 ms; they share the same delay memory.)
 
 ### Read the DSP meter
 
@@ -467,8 +467,7 @@ the first preset loads. **Back up everything first** (section 9).
   7–9 start empty.
 - Cabinet slots shrink from 63 to 42 to make room. **CAB 43–63 are erased**;
   a preset that used one plays the built-in cabinet (CAB 00) instead.
-- The longest delay is now 750 ms for DIGI and TAPE and 375 ms for PING. A
-  preset with a longer time plays at that limit.
+- Delay times are unchanged: DIGI and TAPE up to 800 ms, PING up to 400 ms.
 - Going back to a six-slot version finds no presets: restore your backup.
   Presets that use blocks 7–9 cannot move back to six slots.
 
