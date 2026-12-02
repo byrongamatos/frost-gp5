@@ -461,7 +461,7 @@ export default {
     // ---- about
     'Open, experimental, community-driven': 'Aberto, experimental, feito pela comunidade',
     'About Frost.': 'Sobre o Frost.',
-    'Custom firmware for the Valeton GP-5: a six-slot effects chain with AMP models, cabinet IRs, presets, tuner and drop tune.': 'Firmware personalizado para a Valeton GP-5: uma cadeia de efeitos de seis blocos com modelos de AMP, IRs de gabinete, presets, afinador e drop tune.',
+    'Custom firmware for the Valeton GP-5: a nine-slot effects chain with AMP models, cabinet IRs, presets, tuner and drop tune.': 'Firmware personalizado para a Valeton GP-5: uma cadeia de efeitos de nove blocos com modelos de AMP, IRs de gabinete, presets, afinador e drop tune.',
     'Support Frost': 'Apoie o Frost',
     'Frost is free. If it makes your GP-5 better, you can support its development.': 'O Frost é gratuito. Se ele melhorou a sua GP-5, você pode apoiar o desenvolvimento.',
     '♥ Support on Ko-fi': '♥ Apoiar no Ko-fi',

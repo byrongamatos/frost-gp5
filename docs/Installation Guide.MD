@@ -14,7 +14,7 @@ Open [Frost Studio](https://freelender.github.io/frost-gp5/).
 Frost replaces the pedal's application firmware. Keep your sounds backed up
 and read the recovery steps below before installing.
 
-The release is one firmware image: **Frost_GP5_0.1.2.bin**. It includes
+The release is one firmware image: **Frost_GP5_0.2.0.bin**. It includes
 all effect/preset/IR changes, USB audio, USB MIDI and BLE MIDI. USB audio/BLE
 still needs long-session and DAW qualification. Bluetooth provides wireless
 MIDI control; streaming music from a phone is not implemented.
