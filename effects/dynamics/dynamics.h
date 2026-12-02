@@ -15,6 +15,7 @@ void frost_ns2_reset(FrostNS2 *s);
 float frost_dynacomp_sample(FrostDynaComp *s,float x,const float *p);
 float frost_compplus_sample(FrostCompPlus *s,float x,const float *p);
 float frost_ge7_sample(FrostGE7 *s,float x,const float *p);
+void frost_ge7_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);   /* settled block entry */
 float frost_ns2_sample(FrostNS2 *s,float x,const float *p);
 /* Band centres for tests/docs (Hz). */
 extern const float frost_ge7_centres[FROST_GE7_BANDS];

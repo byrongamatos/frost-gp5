@@ -102,11 +102,6 @@ FROST_HOT FROST_NOINLINE FROST_OVL(dd3) void frost_dd3_block(void *state,const f
         y[i]=frost_rail(x[i]+el*frost_dr_out(m->rate.a,echo,odd),8.0f);
     }
 }
-#ifdef FROST_OVERLAYS
-FrostBlockFn frost_dd3_block_kernel=0;   /* set by frost_ovl_load to the loaded copy */
-#else
-FrostBlockFn frost_dd3_block_kernel=frost_dd3_block;
-#endif
 void frost_dm2_reset(FrostDM2 *s)
 {
     s->distance=s->hp=s->phase=0.0f;s->lp[0]=s->lp[1]=0.0f;
@@ -134,20 +129,37 @@ static inline uint16_t dm2_word(float f){union {float f;uint32_t u;} v;v.f=f;ret
  * compander/BBD saturation (stable even when INTENS runs past unity), with a
  * slight clock wobble. Changing RATE bends pitch like a BBD clock sweep.
  * ECHO is the echo level, INTENS the regeneration; direct sound at unity. */
-FROST_HOT FROST_NOINLINE FROST_OVL(dm2) float frost_dm2_sample(FrostDM2 *s,float x,const float *p)
+static inline __attribute__((always_inline)) float dm2_tap_local(const FrostDelay *m,unsigned d)
 {
-    FrostDelay *m=s->ring;float desired=p[0]*44.1f,read,echo,fc,a;unsigned d;
+    union {uint32_t u;float f;} v;unsigned i;if(d>m->valid || d>=FROST_DELAY_SAMPLES)return 0.0f;
+    i=m->position>=d?m->position-d:m->position+FROST_DELAY_SAMPLES-d;v.u=m->line.half[i];return v.f;
+}
+#define DM2_TAP(local,m,d) ((local)?dm2_tap_local((m),(d)):dm2_tap((m),(d)))
+static inline __attribute__((always_inline)) float dm2_step(FrostDM2 *s,FrostDelay *m,float x,float desired,float regen,float level,int local)
+{
+    float read,echo,fc,a;unsigned d;
     s->distance=delay_glide(s->distance,desired);
     read=s->distance*(1.0f+0.0015f*frost_sin01(s->phase));s->phase=frost_phase_advance(s->phase,0.6f);
-    d=(unsigned)read;{float f=read-(float)d,n=frost_half_load(dm2_word(dm2_tap(m,d)));echo=n+f*(frost_half_load(dm2_word(dm2_tap(m,d+1u)))-n);}
+    d=(unsigned)read;{float f=read-(float)d,n=frost_half_load(dm2_word(DM2_TAP(local,m,d)));echo=n+f*(frost_half_load(dm2_word(DM2_TAP(local,m,d+1u)))-n);}
     fc=frost_clampf(0.45f*0.5f*2048.0f/(s->distance*(1.0f/44100.0f)),1500.0f,4500.0f);a=frost_onepole(fc);
     echo=frost_lp(&s->lp[1],frost_lp(&s->lp[0],echo,a),a);
     echo=frost_hp(&s->hp,echo,frost_onepole(80.0f));
-    m->line.half[m->position]=frost_half_store(frost_rail(x+1.05f*p[2]*0.01f*frost_soft_clip(echo),4.0f));
+    m->line.half[m->position]=frost_half_store(frost_rail(x+regen*frost_soft_clip(echo),4.0f));
     if(++m->position==FROST_DELAY_SAMPLES)m->position=0;
     if(m->valid<FROST_DELAY_SAMPLES)++m->valid;
-    return frost_rail(x+1.1f*p[1]*0.01f*echo,8.0f);
+    return frost_rail(x+level*echo,8.0f);
 }
+FROST_HOT FROST_NOINLINE FROST_OVL(dm2) float frost_dm2_sample(FrostDM2 *s,float x,const float *p)
+{return dm2_step(s,s->ring,x,p[0]*44.1f,1.05f*p[2]*0.01f,1.1f*p[1]*0.01f,0);}
+/* 9-slot work: one call per block, knobs once, the ring reads inlined (the per-sample
+ * entry keeps the far tap: dm2_tap sits in the boot region). Bit-identical. */
+FROST_HOT FROST_NOINLINE FROST_OVL(dm2) void frost_dm2_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start)
+{
+    FrostDM2 *s=(FrostDM2 *)state;FrostDelay *m=s->ring;unsigned i;
+    const float desired=p[0]*44.1f,regen=1.05f*p[2]*0.01f,level=1.1f*p[1]*0.01f;(void)p_start;
+    for(i=0;i<n;++i)y[i]=dm2_step(s,m,x[i],desired,regen,level,1);
+}
+
 #include "../../engine/overlay_far_off.h"
 #ifdef FROST_OVERLAYS
 #undef dd3_tap

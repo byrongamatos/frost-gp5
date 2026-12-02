@@ -264,6 +264,13 @@ class LibraryTests(unittest.TestCase):
         self.c.lib_block_matches.restype=ct.c_int
         for t,total in ((9,60000),(17,140000),(6,60000)):
             for seed in (1,7,2501):self.assertEqual(self.c.lib_block_matches(t,total,seed),-1,(t,seed))
+    def test_overlay_block_entries_equal_the_sample_entries_bitwise(self):
+        """9-slot round 2: TS, DIGI, EQ-7, OBSESS, MEGA, SAW, BLAST, TAPE and BBD block
+        entries against per-sample calls (random chunks and knobs; delays over 4 s)."""
+        self.c.lib_block_entry_matches.restype=ct.c_int
+        for t in (9,17,31,13,63,64,65,42,18):
+            total=180000 if t in (17,42,18) else 50000
+            for seed in (3,11,4093):self.assertEqual(self.c.lib_block_entry_matches(t,total,seed),-1,(t,seed))
     def test_rv6_modes_decay_tails_and_stability(self):
         impulse=[0.]*1000+[1.]+[0.]*(44100*2)
         tails={}

@@ -95,6 +95,45 @@ API int lib_block_matches(unsigned type,unsigned total,unsigned seed)
     if(type==FROST_CHORUS && memcmp(&blk_ma,&blk_mb,sizeof blk_ma))return 2000000002;
     return -1;
 }
+/* 9-slot round 2: the block entries of overlay types against the type's per-sample
+ * entry through the effect table (random chunks, random in-range knobs from the
+ * descriptor, changed between chunks). -1 = every sample and the state match. */
+static FrostBlockFn blk_entry(unsigned type)
+{
+    switch(type){
+    case FROST_TS:return frost_ts_block;case FROST_DD3:return frost_dd3_block;case FROST_GE7:return frost_ge7_block;
+    case FROST_OCD:return frost_ocd_block;case FROST_MT2:return frost_mt2_block;case FROST_HM2:return frost_hm2_block;
+    case FROST_FZ2:return frost_fz2_block;case FROST_TAPE:return frost_tape_block;case FROST_DM2:return frost_dm2_block;
+    default:return 0;
+    }
+}
+API int lib_block_entry_matches(unsigned type,unsigned total,unsigned seed)
+{
+    const FrostEffect *d=frost_effect_find(type);FrostBlockFn blk=blk_entry(type);FrostEffectState a,b;
+    unsigned i=0,k,n,j;uint32_t r=seed*2654435761u+1u;float in[64],ya[64],yb[64],p[FROST_PARAMETERS+1]={0};
+    if(!d || !blk)return -2;
+    memset(&a,0,sizeof a);memset(&b,0,sizeof b);memset(&blk_da,0,sizeof blk_da);memset(&blk_db,0,sizeof blk_db);
+    if(frost_type_is_delay(type)){a.delay=&blk_da;b.delay=&blk_db;}
+    d->reset(&a);d->reset(&b);
+    for(j=0;j<d->parameter_count;++j)p[j]=d->parameters[j].initial;
+    while(i<total){
+        r=r*1664525u+1013904223u;n=1u+(r>>26)%64u;if(n>total-i)n=total-i;
+        if(((r>>9)&7u)==0)for(j=0;j<d->parameter_count;++j){
+            const FrostParameter *q=&d->parameters[j];r=r*1664525u+1013904223u;
+            p[j]=q->minimum+(q->maximum-q->minimum)*(float)(r>>8)*(1.0f/16777216.0f);
+            if(q->flags&FROST_PARAM_STEPPED)p[j]=(float)(int)(p[j]+0.5f);
+            if(p[j]>q->maximum)p[j]=q->maximum;
+        }
+        for(k=0;k<n;++k)in[k]=(i+k)%4000u<3?0.9f:0.3f*(float)((int)((i+k)*7919u%2001u)-1000)/1000.0f;
+        for(k=0;k<n;++k)ya[k]=d->sample(&a,in[k],p);
+        blk(&b,in,yb,n,p,0);
+        for(k=0;k<n;++k)if(memcmp(&ya[k],&yb[k],sizeof(float)))return (int)(i+k);
+        i+=n;
+    }
+    if(memcmp(&a,&b,sizeof a) && !frost_type_is_delay(type))return 2000000000;
+    if(frost_type_is_delay(type) && memcmp(&blk_da,&blk_db,sizeof blk_da))return 2000000001;
+    return -1;
+}
 API unsigned lib_spring_samples(void){return frost_spring_samples();}
 API unsigned lib_reverb_capacity(void){return FROST_REVERB_SAMPLES;}
 API float lib_ge7_centre(unsigned i){return i<FROST_GE7_BANDS?frost_ge7_centres[i]:0.0f;}

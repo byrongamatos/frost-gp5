@@ -13,4 +13,8 @@ float frost_sd1_sample(FrostDrive2 *s,float x,const float *p);
 float frost_mt2_sample(FrostDrive2 *s,float x,const float *p);
 float frost_hm2_sample(FrostDrive2 *s,float x,const float *p);
 float frost_fz2_sample(FrostDrive2 *s,float x,const float *p);
+/* Settled block entries (loaded copies: frost_ovl_block, firmware frost_ovl_load). */
+void frost_mt2_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
+void frost_hm2_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
+void frost_fz2_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
 #endif

@@ -63,8 +63,10 @@ FROST_HOT static float reverb_sample(FrostEffectState *s,float x,const float *p)
 /* 32l: in LARGE on the pedal (VARS is full); the overlay pool gave up 256 bytes for it. */
 #if defined(GP5_LARGE) && defined(__arm__) && defined(GP5_FIRMWARE)
 FrostOvlKernel frost_ovl_kernel[FROST_EFFECTS] GP5_LARGE;
+FrostBlockFn frost_ovl_block[FROST_EFFECTS] GP5_LARGE;
 #else
 FrostOvlKernel frost_ovl_kernel[FROST_EFFECTS];
+FrostBlockFn frost_ovl_block[FROST_EFFECTS];
 #endif
 #define FROST_WRAP_OVL(name,member,kernel,resetfn,type) static void name##_reset(FrostEffectState *s){resetfn(&s->member);} FROST_HOT FROST_LARGE_ONLY static float name##_sample(FrostEffectState *s,float x,const float *p){return frost_ovl_call(&s->member,x,p,type);}
 #else
@@ -1017,12 +1019,12 @@ FROST_HOT FROST_CORE FROST_AUDIO_RAM unsigned frost_instance_process(FrostInstan
         case FROST_DELUXE:case FROST_TWIN:case FROST_AC30:case FROST_JC120:case FROST_JCM800:case FROST_RECTIFIER:case FROST_5150:
             if(frost_amphead_block_kernel)return fcm_settled(s,x,count,wet,frost_amphead_block_kernel);break;
         case FROST_SL100:if(frost_sl100_block_kernel)return fcm_settled(s,x,count,wet,frost_sl100_block_kernel);break;   /* beta.14 */
-        /* 9-slot work: TS, DIGI and CHORUS settle through block entries (bit-identical). */
-        case FROST_TS:if(frost_ts_block_kernel)return fcm_settled(s,x,count,wet,frost_ts_block_kernel);break;
-        case FROST_DD3:if(frost_dd3_block_kernel)return fcm_settled(s,x,count,wet,frost_dd3_block_kernel);break;
+        /* 9-slot work: CHORUS settles through its block entry (bit-identical); overlay
+         * types with a block entry (TS, DIGI, GE-7, drives) through frost_ovl_block. */
         case FROST_CHORUS:return fcm_settled(s,x,count,wet,frost_chorus_block);
         default:
 #ifdef FROST_OVERLAYS
+            if(s->type<FROST_EFFECTS && frost_ovl_block[s->type])return fcm_settled(s,x,count,wet,frost_ovl_block[s->type]);
             if(s->type<FROST_EFFECTS && frost_ovl_kernel[s->type])return ovl_settled(s,x,count,wet,frost_ovl_kernel[s->type]);
 #endif
             break;

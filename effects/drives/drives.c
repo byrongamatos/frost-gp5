@@ -46,11 +46,6 @@ FROST_HOT FROST_NOINLINE FROST_OVL(ts) void frost_ts_block(void *state,const flo
 /* One copy of the model in the overlay module (pool space): a one-sample block. */
 FROST_HOT FROST_NOINLINE FROST_OVL(ts) float frost_ts_sample(FrostDrive *s,float x,const float *p)
 {float y;frost_ts_block(s,&x,&y,1u,p,0);return y;}
-#ifdef FROST_OVERLAYS
-FrostBlockFn frost_ts_block_kernel=0;   /* set by frost_ovl_load to the loaded copy */
-#else
-FrostBlockFn frost_ts_block_kernel=frost_ts_block;
-#endif
 /* BD-2-style: two cascaded discrete gain stages on a dual-gang GAIN control,
  * low-frequency content retained (no TS mid hump), asymmetric first-stage
  * clipping, harder second stage, ~72 Hz bass lift and ~5 kHz roll-off, then
@@ -110,23 +105,35 @@ FROST_HOT FROST_NOINLINE FROST_OVL(bb) float frost_bluesbreaker_sample(FrostDriv
  * saturation), then MOSFET clipping (higher, rounder knee than silicon
  * diodes) and a variable high-cut TONE. PEAK HP: more gain, output and a
  * 1-2 kHz lift with a higher shelf; LP: smoother, lower shelf. */
-FROST_HOT FROST_NOINLINE FROST_OVL(ocd) float frost_ocd_sample(FrostDrive *s,float x,const float *p)
+static inline __attribute__((always_inline)) void ocd_knobs(FrostDrive *s,const float *p,unsigned hp_mode)
 {
-    float v,m,band;unsigned hp_mode=p[3]>0.5f;
     if(frost_knobs_changed(&s->kc,p,4u)){   /* 9-slot work: knob-derived values */
         float t=p[0]*0.01f,fc;
         s->c[0]=1.0f+(hp_mode?180.0f:120.0f)*t*t;s->c[1]=4.0f*frost_soft_clip(0.02f);
         fc=700.0f*frost_exp2(3.585f*p[1]*0.01f)*(hp_mode?1.0f:0.7f);s->c[2]=frost_onepole(fc);
         s->c[3]=frost_level(p[2]);s->c[4]=hp_mode?0.85f:0.7f;
     }
-    v=frost_hp(&s->z[0],x,frost_onepole(90.0f))*s->c[0];
-    v=4.0f*frost_soft_clip_aa(&s->z[6],(v+0.08f)*0.25f)-s->c[1];   /* 32d: ADAA1 */
+}
+static inline __attribute__((always_inline)) float ocd_step(FrostDrive *s,float x,unsigned hp_mode,float c0,float c1,float c2,float c3,float c4)
+{
+    float v,m,band;
+    v=frost_hp(&s->z[0],x,frost_onepole(90.0f))*c0;
+    v=4.0f*frost_soft_clip_aa(&s->z[6],(v+0.08f)*0.25f)-c1;   /* 32d: ADAA1 */
     m=v*(1.0f/0.9f);v=0.9f*(0.6f*frost_hard_clip_aa(&s->z[8],m)+0.4f*frost_soft_clip_aa(&s->z[10],m));
     if(hp_mode){band=frost_hp(&s->z[1],frost_lp(&s->z[2],v,frost_onepole(2000.0f)),frost_onepole(1000.0f));v+=0.5f*band;}
-    v=frost_lp(&s->z[3],v,s->c[2]);
+    v=frost_lp(&s->z[3],v,c2);
     v=frost_hp(&s->z[4],v,frost_onepole(20.0f));
-    return drive_out(v*s->c[3]*s->c[4]);
+    return drive_out(v*c3*c4);
 }
+/* 9-slot work: one call per block, knob check once (bit-identical to per-sample calls). */
+FROST_HOT FROST_NOINLINE FROST_OVL(ocd) void frost_ocd_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start)
+{
+    FrostDrive *s=(FrostDrive *)state;unsigned i,hp_mode=p[3]>0.5f;float c0,c1,c2,c3,c4;(void)p_start;
+    ocd_knobs(s,p,hp_mode);c0=s->c[0];c1=s->c[1];c2=s->c[2];c3=s->c[3];c4=s->c[4];
+    for(i=0;i<n;++i)y[i]=ocd_step(s,x[i],hp_mode,c0,c1,c2,c3,c4);
+}
+FROST_HOT FROST_NOINLINE FROST_OVL(ocd) float frost_ocd_sample(FrostDrive *s,float x,const float *p)
+{float y;frost_ocd_block(s,&x,&y,1u,p,0);return y;}
 #include "../../engine/overlay_far_off.h"
 /* DS-1-style: transistor booster, op-amp gain stage, silicon diodes HARD
  * clipping to ground, then the passive LP(234 Hz)/HP(3.2 kHz) blend TONE

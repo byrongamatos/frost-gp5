@@ -12,9 +12,9 @@
 typedef struct { float z[FROST_DRIVE_STATE]; FrostKnobCache kc; float c[6]; } FrostDrive;
 void frost_drive_reset(FrostDrive *s);
 float frost_ts_sample(FrostDrive *s,float x,const float *p);
-/* Settled block entry (engine/effect.c) and its loaded copy (firmware frost_ovl_load). */
+/* Settled block entries (loaded copies: frost_ovl_block, firmware frost_ovl_load). */
 void frost_ts_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
-extern FrostBlockFn frost_ts_block_kernel;
+void frost_ocd_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
 float frost_bd2_sample(FrostDrive *s,float x,const float *p);
 float frost_klon_sample(FrostDrive *s,float x,const float *p);
 float frost_bluesbreaker_sample(FrostDrive *s,float x,const float *p);
