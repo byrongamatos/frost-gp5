@@ -247,6 +247,7 @@ FROST_XCODE void frost_ovl_map_blocks(void)
         const FrostOvlBlockRow *r=&frost_ovl_block_rows[i];FrostOvlKernel k=frost_ovl_kernel[r->type];
         if(k)frost_ovl_block[r->type]=(FrostBlockFn)((uintptr_t)k+((uintptr_t)r->block-(uintptr_t)r->sample));
     }
+    frost_ts_block_kernel=frost_ovl_block[FROST_TS];frost_dd3_block_kernel=frost_ovl_block[FROST_DD3];   /* keeps the VARS placeholders */
 }
 FROST_COLD void frost_ovl_load(const void *chain)
 {
@@ -276,6 +277,12 @@ FROST_COLD void frost_ovl_load(const void *chain)
     }
     frost_ovl_loaded_bytes=(uint32_t)(pos-(uint8_t *)frost_ovl_pool);
     frost_ovl_map_blocks();
+#if defined(__arm__) && defined(GP5_FIRMWARE)
+    /* Keeps this function at its old 0x1c8 bytes: 56 bytes less moved every later DSP-flash
+     * function (SPACE, fades, init) and the whole chain measured ~19k cycles slower on the
+     * pedal (2026-12-02 sweep). Runs once per route change. */
+    __asm__ volatile(".rept 28\n\tnop\n\t.endr");
+#endif
     __asm__ volatile("dsb\nisb" ::: "memory");
 }
 #endif

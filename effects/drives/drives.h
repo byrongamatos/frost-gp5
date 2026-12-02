@@ -15,6 +15,7 @@ float frost_ts_sample(FrostDrive *s,float x,const float *p);
 /* Settled block entries (loaded copies: frost_ovl_block, firmware frost_ovl_load). */
 void frost_ts_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
 void frost_ocd_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
+extern FrostBlockFn frost_ts_block_kernel;   /* layout placeholder */
 float frost_bd2_sample(FrostDrive *s,float x,const float *p);
 float frost_klon_sample(FrostDrive *s,float x,const float *p);
 float frost_bluesbreaker_sample(FrostDrive *s,float x,const float *p);

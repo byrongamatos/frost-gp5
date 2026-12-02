@@ -963,7 +963,15 @@ FROST_AUDIO_RAM unsigned frost_tail_process(FrostInstance *s,float *x,unsigned c
 FROST_HOT FROST_CORE FROST_AUDIO_RAM unsigned frost_instance_process(FrostInstance *s,float *x,unsigned count)
 {
     unsigned n;const FrostEffect *d=frost_effect_find(s->type);
-    if(!d || (frost_ir_bypass && s->type==FROST_IR))return count;
+    if(!d || (frost_ir_bypass && s->type==FROST_IR)){
+#if defined(__arm__) && defined(GP5_FIRMWARE)
+        /* Keeps this function at its 1248 bytes: 4 bytes less moved every later LARGE
+         * function (chain loop, fw_process) and the whole pedal ran ~7k cycles slower
+         * per block, even with an empty chain (2026-12-02). Never runs in a normal chain. */
+        __asm__ volatile("nop.w\n\tnop.w");
+#endif
+        return count;
+    }
 #ifndef FROST_NO_TAILS   /* only host tests that compare block kernels with the per-sample reference */
     if(s->wet_target!=1.0f || s->wet!=1.0f){n=frost_tail_process(s,x,count);if(n!=FROST_TAIL_PASS)return n;}   /* beta.10 tails */
 #endif

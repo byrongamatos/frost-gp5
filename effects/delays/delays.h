@@ -12,6 +12,7 @@ void frost_dd3_reset(FrostDD3 *s);
 float frost_dd3_sample(FrostDD3 *s,float x,const float *p);
 /* Settled block entry (loaded copy: frost_ovl_block, firmware frost_ovl_load). */
 void frost_dd3_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);
+extern FrostBlockFn frost_dd3_block_kernel;   /* layout placeholder */
 void frost_dm2_reset(FrostDM2 *s);
 void frost_dm2_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start);   /* settled block entry */
 float frost_dm2_sample(FrostDM2 *s,float x,const float *p);

@@ -3,7 +3,10 @@
  * USB words use staging buffers outside the SPI DMA frames. The next early
  * IR exchange carries this recording block; playback was snapshotted before
  * that exchange began. No in-flight DMA buffer is modified here. */
-__attribute__((section(".frost_xcode"),noinline)) static void frost_media_output(const int32_t *left,const int32_t *right,
+/* 9-slot work (2026-12-02): in LARGE, not dsp-data flash. It runs every block (~8k
+ * instructions); from XFLASH its speed depended on where other code landed there: adding
+ * overlay code that moved it cost ~7k cycles per block even with an empty chain. */
+FROST_LARGE_ONLY __attribute__((noinline)) static void frost_media_output(const int32_t *left,const int32_t *right,
                               volatile uint32_t *out_left,volatile uint32_t *out_right,uint32_t requested)
 {
     FrostIrlState *s=FROST_IRL;int32_t lmix[GP5_BLOCK],rmix[GP5_BLOCK];unsigned i;

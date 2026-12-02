@@ -38,6 +38,9 @@ static inline __attribute__((always_inline)) float ts_step(FrostDrive *s,float x
     out=frost_hp(&s->z[4],out,c->a20);
     return drive_out(0.8f*out*c->lv*c->f9);
 }
+/* Unused since the block table (frost_ovl_block); kept so the DSP's VARS layout stays where
+ * it was measured (removing these 8 bytes slowed the pedal, 2026-12-02). */
+FrostBlockFn frost_ts_block_kernel;
 FROST_HOT FROST_NOINLINE FROST_OVL(ts) void frost_ts_block(void *state,const float *x,float *y,unsigned n,const float *p,const float *p_start)
 {
     FrostDrive *s=(FrostDrive *)state;FrostTsCoef c;unsigned i;(void)p_start;ts_coef(&c,p);
