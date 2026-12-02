@@ -104,6 +104,7 @@ DSP LIMIT.
 | ROTARY | Rotary Speaker: SLOW/FAST rotors glide between speeds; BALANCE mixes drum and horn | SPEED, DEPTH, BALANCE, LEVEL | — |
 | RING | Ring Modulator: FREQ is the carrier in Hz | FREQ, MIX | — |
 | ENVWAH | Envelope Auto Wah | SENS, MANUAL, DECAY, MODE, VOWEL 1, VOWEL 2, RATE, MIX | Boss AW-3 |
+| WAH | Classic Wah: a foot-controlled band-pass swept from about 350 Hz (heel) to 2.2 kHz (toe); with EXP ON it follows an expression pedal on MIDI CC 11 | PEDAL, Q, LEVEL, EXP | Dunlop Cry Baby |
 | FOXY | Foxy Foot Phaser | SPEED, DEPTH, REGEN, STAGES, MANUAL, MODE, MIX | Foxx foot phaser |
 
 ## Dynamics / EQ
@@ -135,7 +136,7 @@ DSP LIMIT.
 
 | Label | Sound / function | Controls | Inspired by |
 |---|---|---|---|
-| NAM | Nam Fcm Capture | MODEL, GAIN, LEVEL, BASS, MIDDLE, TREBLE | — |
+| NAM | Nam Fcm Capture | MODEL, GAIN, LEVEL, BASS, MIDDLE, TREBLE, QUALITY | — |
 | US-DLX | US Deluxe Clean | GAIN, BASS, MID, TREBLE, BRIGHT, MASTER, LEVEL | Fender '65 Deluxe Reverb |
 | US-DBL | US Double Clean | GAIN, BASS, MID, TREBLE, BRIGHT, MASTER, LEVEL | Fender Twin Reverb |
 | CHIME | Brit Chime 30 | GAIN, BASS, MID, TREBLE, CUT, MASTER, LEVEL | Vox AC30 Top Boost |

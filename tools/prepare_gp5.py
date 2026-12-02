@@ -92,7 +92,7 @@ def stage(platform,destination,controller='generic',bank=None,audio_input='synth
         shutil.copy2(ROOT/'engine'/name,fw/'nds32/engine'/name)
     (fw/'nds32/firmware/protocol').mkdir(parents=True)
     shutil.copy2(ROOT/'firmware/version.h',fw/'nds32/firmware/version.h')
-    for name in ('settings.h','slot_wire.h','sync_wire.h','preset_wire.h','quick_preset_wire.h','preset_read_wire.h','policy_wire.h','bank_read_wire.h','line_wire.h','dsp_usage_wire.h','fcm_wire.h','global_wire.h','tuner_wire.h','ir_wire.h','ir_link_wire.h','media_audio.h'):
+    for name in ('settings.h','slot_wire.h','sync_wire.h','preset_wire.h','quick_preset_wire.h','preset_read_wire.h','policy_wire.h','bank_read_wire.h','line_wire.h','dsp_usage_wire.h','fcm_wire.h','global_wire.h','expression_wire.h','tuner_wire.h','ir_wire.h','ir_link_wire.h','media_audio.h'):
         shutil.copy2(ROOT/'firmware/protocol'/name,fw/'nds32/firmware/protocol'/name)
     ui=fw/'nds32/firmware.c';ui.write_text(('#define FROST_FACTORY_PRESETS 1\n' if controller=='generic' and line_test else '')+('#define FROST_IR_LINK 1\n#define FROST_EMPTY_BOOT_CHAIN 1\n' if ir_link else '')+('#define FROST_LINE_TEST 1\n' if line_test else '')+('#define FROST_DSP_USAGE 1\n' if dsp_usage else '')+('#define FROST_SLOT_EDITOR 1\n' if controller=='generic' else '')+
         ('#define FROST_USER_BANK 1\n' if bank_header is not None else '')+'#define FROST_CHAIN_BENCH 1\n'+ui.read_text())
@@ -188,7 +188,7 @@ def stage(platform,destination,controller='generic',bank=None,audio_input='synth
         # the dsp-data image carries them. Module list must match firmware.h FROST_OVL_MODULES.
         link=destination/'platform/dsp/link.ld';ltext=link.read_text();needle='  .large (NOLOAD) :'
         if ltext.count(needle)!=1:raise ValueError('Pinned DSP linker .large anchor mismatch')
-        ovl=''.join('  .ovl_%s : ALIGN(8) { __ovl_%s_start = .; KEEP(*(.ovl.%s)) . = ALIGN(4); __ovl_%s_end = .; } > XFLASH\n'%(i,i,i,i) for i in ['ts', 'bd2', 'klon', 'bb', 'ocd', 'rat', 'distplus', 'dynacomp', 'compplus', 'ge7', 'ns2', 'phase90', 'univibe', 'tr2', 'mistress', 'm117', 'vb2', 'dd3', 'dm2', 'pog', 'fcm', 'drop', 'ns1x', 'multiband', 'highpass', 'lowpass', 'autowah', 'treble_boost', 'foxx', 'tape', 'vintage_fuzz', 'acoustic', 'ampheads', 'rotary', 'ringmod', 'crusher', 'harmtrem', 'muff', 'boost', 'swell', 'cali_eq', 'pingpong', 'sl100', 'sd1', 'mt2', 'hm2', 'fz2', 'bass'])
+        ovl=''.join('  .ovl_%s : ALIGN(8) { __ovl_%s_start = .; KEEP(*(.ovl.%s)) . = ALIGN(4); __ovl_%s_end = .; } > XFLASH\n'%(i,i,i,i) for i in ['ts', 'bd2', 'klon', 'bb', 'ocd', 'rat', 'distplus', 'dynacomp', 'compplus', 'ge7', 'ns2', 'phase90', 'univibe', 'tr2', 'mistress', 'm117', 'vb2', 'dd3', 'dm2', 'pog', 'fcm', 'drop', 'ns1x', 'multiband', 'highpass', 'lowpass', 'autowah', 'treble_boost', 'foxx', 'tape', 'vintage_fuzz', 'acoustic', 'ampheads', 'rotary', 'ringmod', 'crusher', 'harmtrem', 'muff', 'boost', 'swell', 'cali_eq', 'pingpong', 'sl100', 'sd1', 'mt2', 'hm2', 'fz2', 'bass', 'wah'])
         link.write_text(ltext.replace(needle,ovl+'  .frost_global_eq : ALIGN(4) { *(.frost_global_eq) *(.frost_xcode) *(.frost_xdata) *(.frost_legacy_reverb_code) } > XFLASH\n'+needle))
         builder=destination/'platform/dsp/build.py';btext=builder.read_text();n5='"--only-section=.lcode", str(elf), str(xbin)'
         if btext.count(n5)!=1:raise ValueError('Pinned dsp-data objcopy mismatch')

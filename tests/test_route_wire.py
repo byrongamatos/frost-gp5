@@ -79,7 +79,7 @@ class RouteWireTests(unittest.TestCase):
         c=self.lib;rev=c.connected_revision()
         prior=struct.pack('<HH5I',0x7f11,24,1,3000,rev,1,1250)
         self.wire(0x7f11,prior);rev+=1
-        invalid=[dict(types=L.slots(67,1,2,3)),dict(types=L.slots(254,1,2,3)),
+        invalid=[dict(types=L.slots(68,1,2,3)),dict(types=L.slots(254,1,2,3)),
             dict(types=L.slots(3,3,3)),dict(types=L.slots(5,5,2,3)),dict(types=L.slots(6,7,6,3)),dict(order=L.ext_order((0,0,2,3,4,5))),
             dict(types=L.slots(8,8,2,3)),dict(order=L.ext_order((0,1,2,3,4,255))),dict(pre=L.N+1),dict(pre=0xffffffff)]
         for i,fields in enumerate(invalid):

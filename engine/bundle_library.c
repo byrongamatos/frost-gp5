@@ -34,6 +34,7 @@ const void *const frost_legacy_reverb_anchors[]={
 #include "../effects/sl100/sl100.c"
 #include "../effects/drives2/drives2.c"
 #include "../effects/bass/bass.c"
+#include "../effects/wah/wah.c"
 #include "../effects/foxx/foxx.c"
 #include "../effects/tape/tape.c"
 #include "../effects/vintage_fuzz/vintage_fuzz.c"

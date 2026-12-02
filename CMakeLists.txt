@@ -36,6 +36,7 @@ add_library(frost_dsp STATIC
   effects/sl100/sl100.c
   effects/drives2/drives2.c
   effects/bass/bass.c
+  effects/wah/wah.c
   effects/foxx/foxx.c
   effects/tape/tape.c
   effects/vintage_fuzz/vintage_fuzz.c

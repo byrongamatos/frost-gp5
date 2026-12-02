@@ -437,6 +437,13 @@
       "folder": "effects/bass",
       "status": "implemented",
       "physical": "not qualified"
+    },
+    {
+      "id": "wah",
+      "type_id": 67,
+      "folder": "effects/wah",
+      "status": "implemented",
+      "physical": "not qualified"
     }
   ]
 }

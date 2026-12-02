@@ -284,6 +284,27 @@ it follows chain position across patch changes, not an effect name.
 The default CC 11 target after restart is block 1, parameter 1.
 Expression routing and volume are volatile and are not stored in presets.
 
+### Expression pedal and WAH
+
+A **WAH** block with **EXP ON** (the default) takes **CC 11** directly: heel
+(value 0) is about 350 Hz, toe (127) about 2.2 kHz, whichever block the WAH
+is in. Its position glides over about 8 ms, so a pedal that sends 128 steps
+sweeps smoothly. While a WAH with EXP ON is in the chain, CC 11 goes only to
+it, not to the CC 80/81 target. Until the pedal first moves after start-up,
+and with **EXP OFF**, the WAH stays where its **PEDAL** control is set (a fixed
+"cocked" wah). The pedal's position is not stored in presets, and moving the
+pedal does not change the PEDAL control.
+
+The pedal position travels on its own light command to the audio processor,
+not as a parameter write, so sweeping it costs almost nothing even on a full
+chain.
+
+**M-VAVE Chocolate Plus:** plug the expression pedal into the Chocolate Plus
+EXP jack and set the expression output to **CC 11** on **channel 1**, heel
+0 and toe 127, in the maker's CubeSuite app. The Frost website's Controller
+page does not set up the expression input yet. Connect the Chocolate's USB
+HOST port to the GP-5 as described below.
+
 ## Tap tempo and MIDI Clock
 
 MIDI tap tempo is the **global tap tempo**: it always sets every tempo effect
@@ -560,6 +581,7 @@ For example, COMP+ **2 LEVEL** means use the **Control 2** column.
 | CHORUS | **1 RATE** (0.05–5 hz); **2 DEPTH** (0–100); **3 MIX** (0–100) |
 | FLANGE | **1 RATE** (0.05–5 hz); **2 DEPTH** (0–100); **3 RESO** (-100–100) |
 | ENVWAH | **1 SENS** (0–100); **2 MANUAL** (0–100); **3 DECAY** (10–1000 ms); **4 MODE** (UP / DOWN / SHARP / HUMAN / TEMPO); **5 VOWEL 1** (A / E / I / O / U); **6 VOWEL 2** (A / E / I / O / U); **7 RATE** (0.25–5 hz); **8 MIX** (0–100) |
+| WAH | **1 PEDAL** (0–100, heel to toe); **2 Q** (0–100); **3 LEVEL** (0–100); **4 EXP** (OFF, ON) |
 | FOXY | **1 SPEED** (0.05–8 hz); **2 DEPTH** (0–100); **3 REGEN** (0–100); **4 STAGES** (6 STAGE / 10 STAGE); **5 MANUAL** (0–100); **6 MODE** (AUTO / MANUAL); **7 MIX** (0–100) |
 
 ### Dynamics / Eq

@@ -357,6 +357,16 @@ Switching QUALITY makes a short click, so set it before the gig rather than
 while playing. Switching back to 2X on a full chain is refused with DSP LIMIT.
 A NAM block added to a chain with no room for 2X starts in LITE.
 
+### Wah with an expression pedal
+
+**WAH** (MODULATION) is a foot-controlled wah in the style of the classic
+inductor wah pedals. **PEDAL** sets its position from heel (0, about 350 Hz)
+to toe (100, about 2.2 kHz), **Q** its resonance (50 is the classic setting),
+**LEVEL** the output (50 = unity). With **EXP ON** an expression pedal on MIDI
+CC 11 moves it, for example one plugged into an M-VAVE Chocolate Plus; see
+[MIDI commands](Midi%20Command.md#expression-pedal-and-wah). With EXP OFF,
+or before the pedal has moved, PEDAL holds it in place.
+
 ### Add a capture model
 
 1. Open **NAMs & IRs → Amp models → Add model** on the website.

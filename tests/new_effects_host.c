@@ -24,3 +24,8 @@ API int ne_set(unsigned p,float v)
  ne_instance.current[p]=v;return 1;}
 API void ne_render(const float *x,float *y,unsigned n)
 {const FrostEffect *d=frost_effect_find(ne_instance.type);unsigned i;for(i=0;i<n;++i)y[i]=d->sample(&ne_instance.state,x[i],ne_instance.current);}
+/* effects/wah: the expression pedal position (0 = none, else 1 + MIDI value) and the
+ * settled block entry in 64-sample blocks, as on the pedal. */
+API void ne_expression(unsigned q){frost_expression_q=q;}
+API void ne_render_wah_block(const float *x,float *y,unsigned n)
+{unsigned i;for(i=0;i<n;i+=64u){unsigned m=n-i<64u?n-i:64u;frost_wah_block(&ne_instance.state,x+i,y+i,m,ne_instance.current,0);}}

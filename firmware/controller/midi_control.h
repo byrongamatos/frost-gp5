@@ -309,7 +309,12 @@ void fw_midi_event(const uint8_t *packet)
     if(cc==7u){midi_volume=value;return;}
     if(cc==80u){if(value<FROST_SLOT_COUNT)midi_expression_slot=value;return;}
     if(cc==81u){if(value<8u)midi_expression_param=value;return;}
-    if(cc==11u){(void)midi_parameter(midi_expression_slot,midi_expression_param,value);return;}
+    if(cc==11u){
+        /* A WAH with EXP ON takes the expression pedal on the light expression command;
+         * otherwise CC 11 drives the CC 80/81 target as before. */
+        unsigned i;for(i=0;i<FROST_SLOT_COUNT;++i)if(editor.types[i]==FROST_WAH && editor_integer(&editor,i,3)>=1){expr_want=value;return;}
+        (void)midi_parameter(midi_expression_slot,midi_expression_param,value);return;
+    }
     {int k=midi_knob(cc);if(k>=0){(void)midi_parameter((unsigned)k/8u,(unsigned)k%8u,value);return;}}
     if(cc==91u){midi_clock_enabled=value>=64u;midi_clock_running=midi_clock_enabled;midi_clock_ticks=0;return;}
     /* Tap tempo settings: volatile overrides, like every MIDI command never saved. */

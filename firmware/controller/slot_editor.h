@@ -12,6 +12,7 @@
 #include "fcm_client.h"
 #include "ir_file_client.h"
 #include "global_settings.h"
+#include "firmware/protocol/expression_wire.h"
 #ifdef FROST_FACTORY_PRESETS
 #include "factory_store.h"
 #endif
@@ -801,6 +802,13 @@ static void last_preset_service(uint32_t now)
     if(globals_save(now))last_preset_dirty=0;
     else {globals.last_preset=old;last_preset_next=now+FROST_LAST_PRESET_RETRY_MS;}
 }
+/* Expression pedal -> WAH (firmware/protocol/expression_wire.h): the latest CC 11
+ * value is sent on its own light command, at most one in flight, the newest value
+ * replacing older ones (no queue). 255 = nothing pending. */
+#ifndef FROST_EXPRESSION_MIN_MS
+#define FROST_EXPRESSION_MIN_MS 8u
+#endif
+static unsigned expr_want=255u,expr_sending=255u,expr_awaiting;static uint32_t expr_next_ms;
 #include "midi_control.h"
 /* Setlist selection only commits after the preset/asset clients settle. */
 static int setlist_start(unsigned order,unsigned part)
@@ -851,6 +859,13 @@ unsigned fw_editor_request(uint8_t *p)
         n=ir_file_next(&editor,p,gp5_ms());
         if(n){ir_file_client.awaiting=1;return n;}
         if(ir_file_client.state)return 0;
+    }
+    /* The expression pedal next: a WAH sweep must follow the foot (one light command). */
+    if(!saving && !old && !fcm_client.state && !global_client.state && !tuner_client.awaiting && expr_want!=255u &&
+       (int32_t)(gp5_ms()-expr_next_ms)>=0){
+        p[0]=0x52;p[1]=0x7f;p[2]=FROST_EXPRESSION_REQUEST_BYTES;p[3]=0;frost_wire_put32(p+4,1);frost_wire_put32(p+8,expr_want);
+        expr_sending=expr_want;expr_want=255u;expr_awaiting=1;expr_next_ms=gp5_ms()+FROST_EXPRESSION_MIN_MS;
+        return FROST_EXPRESSION_REQUEST_BYTES;
     }
     /* The tuner first (while open, or until the DSP has stopped it). */
     if(!saving && !old && !fcm_client.state && !global_client.state && (view==TUNER || tuner_client.dsp_active || !tuner_client.known) &&
@@ -959,6 +974,10 @@ int fw_editor_reply(const uint8_t *p,unsigned n)
     unsigned old_type=editor.types[selected],had_snapshot=editor.initialized,quick=preset_client.quick;uint32_t old_revision=editor.revision;
     int result;
     if(ir_file_client.awaiting){result=ir_file_reply(&editor,p,n);++generation;return result;}
+    if(expr_awaiting){
+        /* A lost or refused value is not resent: the pedal's next move sends a newer one. */
+        expr_awaiting=0;(void)expr_sending;return p && n>=FROST_EXPRESSION_REPLY_BYTES && p[0]==0x52 && p[1]==0x7f;
+    }
     if(tuner_client.awaiting){result=tuner_client_reply(&tuner_client,p,n,globals.tuner_ref);if(result || view==TUNER)++generation;return result;}
     if(global_client.awaiting){result=global_client_reply(&global_client,p,n,gp5_ms());++generation;return result;}
     if(fcm_client.awaiting){result=fcm_client_reply(&fcm_client,&editor,p,n,gp5_ms());++generation;return result;}
