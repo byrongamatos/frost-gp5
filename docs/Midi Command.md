@@ -301,7 +301,9 @@ chain.
 
 **M-VAVE Chocolate Plus:** plug the expression pedal into the Chocolate Plus
 EXP jack and set the expression output to **CC 11** on **channel 1**, heel
-0 and toe 127, in the maker's CubeSuite app. The Frost website's Controller
+0 and toe 127, in the maker's CubeSuite app. If the WAH does not move at all,
+reverse the expression **polarity** in CubeSuite: pedals are wired either way, and
+a pedal wired the other way sends nothing until the polarity matches. The Frost website's Controller
 page does not set up the expression input yet. Connect the Chocolate's USB
 HOST port to the GP-5 as described below.
 
