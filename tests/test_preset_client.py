@@ -135,9 +135,10 @@ class PresetClientTests(unittest.TestCase):
         def swap(i,t,mode=None):
             v=list(live);v[i]=dict(type=t,params={} if mode is None else {'MODE':mode});return est_modes(v)
         for t in (11,10,14,15,56,62,64):self.assertLessEqual(swap(2,t),budget,t)        # KLON BD-2 DS-1 RAT MUFF YELLOW SAW (<= 229.8k)
-        for t in (13,63,65):self.assertGreater(swap(2,t),budget,t)                       # OCD MEGA BLAST (231-239k)
-        self.assertGreater(swap(7,42),budget);self.assertGreater(swap(7,18),budget)        # TAPE 233.1k and BBD 244.8k: refused
-        self.assertEqual(swap(7,42)-swap(7,17),46500-20100)
+        for t in (13,63,65):self.assertLessEqual(swap(2,t),budget,t)                     # round 2: OBSESS MEGA BLAST block entries (215-221k measured)
+        self.assertLessEqual(swap(7,42),budget);self.assertGreater(swap(7,18),budget)      # round 2: TAPE fits (207.7k); BBD estimate 230.5k (223.4k measured) still out
+        self.assertEqual(swap(7,42)-swap(7,17),28200-20100)
+        self.assertLessEqual(swap(3,31),budget)                                           # EQ-7 block entry (222.0k measured)
         self.assertGreater(swap(8,19,4),budget);self.assertLessEqual(swap(8,19,2),budget) # SHIMMER 251.8k refused, PLATE fits
     def test_space_mode_edit_is_refused_when_the_chain_would_not_fit(self):
         """beta.10: SPACE MODE costs 61-106k cycles (measured while playing). On a

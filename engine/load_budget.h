@@ -61,17 +61,22 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * pedal quiet block total with the block removed from the target chain (GATE BOOST TS EQ IR
       * CHORUS DIGI SPACE, no-limit test image): DIGI 35,400 (was costed 32,000, 9k under before
       * B2), SPACE HALL 42,300 (55,800 before B1), TAPE 32,200 and PING 28,300 swapped in for DIGI. */
-     27300, 51900, 42200, 37200, 35600, 20100,   /* 12..17 */
+     /* 9-slot round 2 (2026-12-02): block entries, and the line/USB output in LARGE. Pedal,
+      * no-limit test image, quiet totals with one block swapped into GATE BOOST TS EQ NAM-LITE IR
+      * CHORUS DIGI SPACE (199.7k): cost = swapped-out block + difference, +100. OBSESS 38,800,
+      * BBD 43,900, EQ-7 28,600, TAPE 28,200, MEGA 37,700, SAW 32,200, BLAST 43,900. DS-1
+      * (unchanged) came out at 40.4k against its 42,200: the method agrees. */
+     27300, 38800, 42200, 37200, 35600, 20100,   /* 12..17 */
      /* 22 WARM: 24,000 -> 29,000 (2026-12-01): in the nine-block IR sweep, WARM in place of TREM
       * (18,300) raised the quiet block total by 10.5k, not 5.7k. */
-     55000, 42300, 68700, 18300, 29000, 28800,   /* 18..23 */
+     43900, 42300, 68700, 18300, 29000, 28800,   /* 18..23 */
      /* 28 OCTAVE, 34 DROP: beta.15 splicing shifters (effects/common/pitch_shift.h).
       * NOT yet measured on the pedal: the old pedal maxima (110,700 / 33,500)
       * scaled by the new/old Cortex-M4 emulator block maxima
       * (tools/pitch_arm_bench.py: 54,924/41,495 and 25,497/14,350, plus
       * ~1,300 slot overhead each), rounded up. Re-measure while playing. */
      29900, 41900, 33500, 12200,145500, 12200,   /* 24..29 */
-     22200, 34400, 17400, 78000, 57400, 32400,   /* 30..35 */
+     22200, 28600, 17400, 78000, 57400, 32400,   /* 30..35 */
      28300, 12800, 12100, 21700, 15200, 29600,   /* 36..41 */
      /* 45..51 amp heads and 33 NAM FCM: 9-slot AMP kernels (2026-11-30, branch
       * nine-slot-amp), pedal slot-load meter, alone in slot 1, defaults, ON,
@@ -81,8 +86,8 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * 74,492. US-DLX, JAZZ and NAM: the old table value scaled by after/before,
       * rounded up; US-DBL 35,575 and CHIME 35,569 (after only): +6%. */
      /* 42 TAPE: 46,500 (2026-12-02): in the variant sweep TAPE in place of DIGI measured 233.1k
-      * against an estimate of 218.8k (the B2 swap value was 14.3k low). */
-     46500, 42200, 45800, 39200, 37800, 37800,   /* 42..47 */
+      * against an estimate of 218.8k (the B2 swap value was 14.3k low). Block entry: 28,200 (see 13). */
+     28200, 42200, 45800, 39200, 37800, 37800,   /* 42..47 */
      37600, 56500, 56500, 56500,   /* 48..51 */
      /* 52..58 ROTARY RING CRUSH H-TREM MUFF BOOST SWELL */
      32900, 13100,  9700, 18700, 36100,  7900, 16200,
@@ -106,7 +111,7 @@ static const uint32_t frost_load_cost[FROST_EFFECTS] FROST_XDATA={
       * MOUSE 43,134, OBSESS 56,100, SCREAM 33,098, ORANGE 39,850, each within
       * 1.5% under its table value (which includes playing), so costed at the
       * silent maximum +2%, rounded up. Not yet re-measured while playing. */
-     31500, 45900, 43800, 50600,
+     31500, 37700, 32200, 43900,
      /* 66 BASS (effects/bass): pedal 2026-11-30 (main 396258e + #21), alone in
       * slot 1, defaults, ON, silent: slot-load meter max 24,712 (24,713 in
       * BASS YELLOW UK-800 IR). Costed at silent max +2%, rounded up, like the
