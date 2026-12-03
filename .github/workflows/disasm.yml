@@ -27,7 +27,7 @@ jobs:
           mkdir -p out
           dis(){ for m in nds32 nds32:v3 n1h_v3; do $OD -D -b binary -m $m -EL --adjust-vma=0 --start-address=$(( $1 )) --stop-address=$(( $2 )) bp10.bin > out/tmp.txt 2>&1 && break; done; echo "== $3 ($1..$2)"; cat out/tmp.txt | sed -n '7,400p'; }
           while read a t n; do
-            case "$n" in llm_enc_ind_handler|llc_util_ivm_set|llc_util_ivs_set|llcp_start_enc_req_handler|llcp_enc_rsp_handler|llc_enc_mgt_ind_handler|llcp_start_enc_rsp_handler)
+            case "$n" in bcrux2BtRxGainInit|rf_txpwr_cs_get|MxdRfSetBtMode|MxdRfInit|MxdRFdigtalinoutputs)
               s=$((16#$a)); e=$(awk -v s=$s 'BEGIN{best=0}{v=strtonum("0x"$1); if(v>s && (best==0||v<best))best=v}END{printf "%d",best}' sym.txt); [ $((e-s)) -gt 1400 ] && e=$((s+1400))
               dis $s $e "$n" >> out/disasm.txt;;
             esac
