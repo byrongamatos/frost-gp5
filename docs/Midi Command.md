@@ -415,19 +415,33 @@ pedal to finish loading. It requires this firmware or newer. See the
    devices as their manufacturers require. The Plus has a host interface;
    see the [manufacturer's product page](https://www.sincoaudio.com/product?id=chocolate-plus)
    for its manual. Its ordinary computer/data port is a different connection.
-3. For a controller without USB host capability, connect both devices to a
-   computer and route the controller's MIDI output to the GP-5 MIDI input in
+3. For the original **M-VAVE Chocolate** (no USB host port), use Bluetooth:
+   set **GLOBAL SETTINGS → SYSTEM → BLUETOOTH** to **CONTROLLER** and switch
+   the Chocolate on next to the pedal. Frost finds it by its Bluetooth name
+   (FootCtrl), connects, and its light stops blinking. No pairing is involved.
+   If a phone or computer connected to the Chocolate before, forget it in that
+   device's Bluetooth settings first, or it takes the Chocolate before Frost
+   can. Its Program Change modes work as they are: buttons A to D send
+   programs 0 to 3 on channel 1, which recall presets 01 to 04.
+4. For another controller without USB host capability, connect both devices to
+   a computer and route the controller's MIDI output to the GP-5 MIDI input in
    MIDI routing software. Alternatively use a compatible standalone USB MIDI
    host that routes the two devices. A passive USB hub alone does not route MIDI.
-4. Configure the controller for standard **PC/CC messages on channel 1**.
+5. Configure the controller for standard **PC/CC messages on channel 1**.
    Use custom MIDI mode rather than a mode intended for another manufacturer's pedal.
-5. Send PC 0 to recall saved preset 01. Some controller editors display that
+6. Send PC 0 to recall saved preset 01. Some controller editors display that
    program as 1: check whether their numbering starts at 0 or 1.
 
 Frost is a USB MIDI **device**, not a USB host. DIN/TRS MIDI controllers need
 a host/bridge that routes USB MIDI to it. Frost receives BLE MIDI from a
-connected client when SYSTEM → BLUETOOTH is ON. Direct Bluetooth pairing with the Chocolate Plus has not been verified;
-stock Valeton pairing/SysEx instructions do not establish Frost compatibility.
+connected client when SYSTEM → BLUETOOTH is ON, and connects to a controller
+itself when it is CONTROLLER. Controller mode has been checked on one GP-5
+with one original Chocolate placed next to the pedal: finding it, connecting,
+reconnecting and preset recall. Frost avoids the radio channels the controller
+rarely answers on (Wi-Fi nearby), but range, long sessions, heavy chains and
+the Chocolate Plus over Bluetooth are not qualified; other Bluetooth
+controllers are not looked for.
+Stock Valeton pairing/SysEx instructions do not establish Frost compatibility.
 USB MIDI receives cable 0, channel 1; BLE MIDI uses channel 1 too. Channel 16
 carries [footswitch gestures](#footswitch-gestures-press-double-press-and-hold).
 Other channels are ignored.

@@ -20,6 +20,15 @@ class BluetoothDriverTests(unittest.TestCase):
         c=self.lib;c.init(1,1,0);c.enable(0);c.enable(1)
         self.assertEqual(self.values(),[1,0,0,0,1,1,1,2,0,1,0,256,0x33A,0])
         before=self.values();c.enable(1);self.assertEqual(self.values(),before)
+    def test_controller_mode_starts_switches_and_clears_its_state(self):
+        c=self.lib;c.init(1,0,1);c.enable(2)
+        self.assertEqual((c.get(4),c.get(5),c.get(6),c.get(11),c.get(14),c.get(15)),(1,1,1,256,2,0))
+        before=[c.get(i) for i in range(16)];c.enable(2);self.assertEqual([c.get(i) for i in range(16)],before)
+        c.enable(1);self.assertEqual((c.get(4),c.get(6),c.get(14)),(2,2,1))
+        c.enable(0);self.assertEqual((c.get(0),c.get(11),c.get(14)),(0,0,0))
+    def test_stop_resets_the_core_and_leaves_the_reset_bit_clear(self):
+        c=self.lib;c.init(1,1,1);c.enable(0)
+        self.assertEqual(c.get(11)>>31,0)
     def test_uninitialized_or_failed_radio_does_not_touch_registers(self):
         c=self.lib;c.init(0,0,1);before=self.values();c.enable(1);c.enable(0)
         self.assertEqual(self.values(),before)

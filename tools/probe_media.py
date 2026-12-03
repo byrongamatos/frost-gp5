@@ -28,7 +28,7 @@ def main():
         if r is None or len(r)!=32 or r[2]!=1:raise SystemExit('No Frost media status; this build may not enable USB audio/BLE')
         under,over,rec_over,ppm,midi,dropped=struct.unpack_from('<IIIiII',r,8)
         print(json.dumps(dict(direct=bool(r[3]),playing=bool(r[4]),recording=bool(r[5]),
-            bluetooth=['off','advertising','connected'][min(r[6],2)],playback_underruns=under,
+            bluetooth=['off','advertising','connected','scanning','initiating'][min(r[6],4)],playback_underruns=under,
             playback_overruns=over,recording_overruns=rec_over,clock_correction_ppm=ppm,
             bluetooth_midi_received=midi,bluetooth_queue_drops=dropped),indent=2))
     finally:link.close()

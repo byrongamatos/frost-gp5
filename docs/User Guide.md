@@ -41,12 +41,22 @@ patches: recording clips above digital full scale even with a low volume knob.
 Bluetooth advertises as **Frost** with the BLE MIDI service. Connect through
 a BLE MIDI client; normal Bluetooth audio pairing is not the MIDI connection.
 Use the same CC/program-change mappings as USB. Firmware updates remain USB-only.
-In **GLOBAL SETTINGS → SYSTEM → BLUETOOTH**, choose **ON** (default) or
-**OFF**. OFF stops advertising, disconnects the BLE MIDI client and clears
-queued Bluetooth MIDI; USB MIDI and USB audio continue. ON resumes advertising
-without a restart. Leave settings with BACK to save the choice across restarts.
-This switch controls BLE MIDI; Bluetooth music playback from a phone is not
-implemented in Frost.
+In **GLOBAL SETTINGS → SYSTEM → BLUETOOTH**, choose **ON** (default),
+**CONTROLLER** or **OFF**. OFF stops advertising, disconnects the BLE MIDI
+client and clears queued Bluetooth MIDI; USB MIDI and USB audio continue. ON
+resumes advertising without a restart. Leave settings with BACK to save the
+choice across restarts. This switch controls BLE MIDI; Bluetooth music playback
+from a phone is not implemented in Frost.
+
+**CONTROLLER** is for a Bluetooth footswitch that cannot connect by itself,
+such as the original M-VAVE Chocolate: Frost looks for it, connects to it and
+takes its MIDI like a USB controller's, with no cable, phone or computer in
+between. Switch the Chocolate on near the pedal; its light stops blinking once
+Frost has connected. Frost connects again by itself after the controller was
+off or out of reach. In this mode Frost does not advertise, so a phone or
+computer cannot connect over Bluetooth; choose ON for those. See
+[Connect a controller](Midi%20Command.md#connect-a-controller) for the setup
+and what has been checked so far.
 
 For DAW monitoring, open **GLOBAL SETTINGS → AUDIO → DIRECT MONITORING**.
 Choose **OFF** to hear only the computer's USB playback, including your VST
@@ -589,7 +599,7 @@ and exits.
 | TAP TEMPO | TEMPO LIGHT | With TAP TEMPO ON: ON flashes the footswitch light yellow on the beat of a tempo effect |
 | SYSTEM | FIRMWARE | FROST (read-only; first System row) |
 | SYSTEM | VERSION | The installed Frost version (read-only) |
-| SYSTEM | BLUETOOTH | ON (default) enables BLE MIDI; OFF stops advertising and disconnects clients. Saved globally |
+| SYSTEM | BLUETOOTH | ON (default) enables BLE MIDI for a phone or computer; CONTROLLER makes Frost connect to a Bluetooth footswitch (M-VAVE Chocolate) instead; OFF stops Bluetooth and disconnects. Saved globally |
 | SYSTEM | RESET SETTINGS | Reset global preferences while retaining stored sounds and songs |
 | SYSTEM | FACTORY RESET | Erase user presets, models, cabinets, songs and settings after confirmation |
 
@@ -611,7 +621,9 @@ and expression, tap tempo, open the tuner, change scene masks, bypass globally
 and supply MIDI Clock. Blocks 7–9 have their own CC numbers (block on/off
 CC 26–28, a second scene CC 118). Use channel 1 and the mappings in
 [MIDI commands](Midi%20Command.md). A Chocolate Plus uses its USB host port;
-controllers without a host need a computer or compatible MIDI host/router.
+an original Chocolate can connect over Bluetooth (SYSTEM → BLUETOOTH →
+CONTROLLER); other controllers without a host need a computer or compatible
+MIDI host/router.
 These new functions require physical testing with your controller setup.
 
 The website's **Presets → Load** button also recalls a saved sound without
@@ -644,7 +656,8 @@ not a firmware image.
 | CHAIN TOO BIG | The chosen effects do not fit together; replace one of the larger effects (see section 3) |
 | DSP LIMIT | The chain would overload the audio processor; replace a heavy effect (see section 3) |
 | The computer sees no GP-5 audio device | The release includes USB audio. Check the installed version, USB data cable and computer audio-device settings |
-| A phone cannot find the GP-5 over Bluetooth | Set SYSTEM → BLUETOOTH to ON and connect through a BLE MIDI client to Frost; ordinary Bluetooth audio pairing is not supported |
+| A phone cannot find the GP-5 over Bluetooth | Set SYSTEM → BLUETOOTH to ON (not CONTROLLER) and connect through a BLE MIDI client to Frost; ordinary Bluetooth audio pairing is not supported |
+| The Chocolate keeps blinking in CONTROLLER mode | Move it next to the pedal and switch it off and on. Forget it in the Bluetooth settings of any phone or computer that connected to it before: a device that holds its connection hides it from Frost. Its name must start with FootCtrl |
 
 This is the initial preview firmware. Not every hardware setup and heavy chain has been
 qualified. Report firmware version, OS/browser, guitar/pickups, audio

@@ -259,7 +259,14 @@ python tools/probe_media.py --stage "$FROST_WORK/gp5-media"
 That command reports USB streaming flags, playback/recording buffer counters,
 clock correction, BLE state, and MIDI queue counters. Optional `--direct off`
 or `--direct on` changes volatile monitoring. Frost uses **7E 21** for this
-operation: upstream's **7E 19** is already Frost's live-slot query. The USB
+operation: upstream's **7E 19** is already Frost's live-slot query.
+
+Controller mode (SYSTEM → BLUETOOTH → CONTROLLER) adds the central role to the
+imported driver: `firmware/controller/media_ble_central.inc` scans for the
+controller, connects, subscribes to its BLE MIDI characteristic and maintains
+the channel map. `tools/probe_ble.py --stage ...` (**7E 23**) reports the mode,
+the controller found, the channel map and how many connection events were
+answered; `--mode off|on|controller` changes the volatile mode only. The USB
 name stays **GP-5 Open FW** for existing Frost tools, with a new audio-profile
 serial so Windows re-reads the composite descriptors; BLE advertises **Frost**.
 When upgrading from an older MIDI-only build, install the complete image
