@@ -46,7 +46,8 @@ static struct {
     uint8_t smp, enc, smp_reason, sec_req, with_bond, mic_err;
     uint8_t preq[7], pres[7], mrand[16], sconfirm[16], key[16], skd[16], iv[8];
     uint8_t bond, bond_peer[6], bond_ltk[16], bond_rand[8]; uint16_t bond_ediv;
-    uint8_t sk[16], sw_tx, sw_rx, tx_dir, rx_dir; uint32_t tx_ctr, rx_ctr;   /* the link's cipher, done here (AES-CCM) */
+    uint8_t sk[16], sw_tx, sw_rx, tx_dir, rx_dir; uint32_t tx_ctr, rx_ctr;
+    uint8_t upd; uint16_t upd_instant, upd_interval, upd_timeout;   /* a connection update we sent, waiting for its instant */   /* the link's cipher, done here (AES-CCM) */
     uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16]; uint16_t dbg_stat[8];
     uint16_t dbg_all_next; uint8_t dbg_all, dbg_cccds, dbg_nh_n; uint16_t dbg_nh[6]; uint16_t dbg_nh_cnt[6]; uint8_t dbg_nlast[12];
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
@@ -267,7 +268,7 @@ static void cen_link_start(void)
     cccd[0] = cccd[1] = 0; ble.midi_notify = 0;
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.req_sent++;
     cen.midi_handle = cen.cccd_handle = 0; cen.dbg_all = 0; cen.dbg_nh_n = 0; cen.dbg_cccds = 0;
-    cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0; cen.sw_tx = cen.sw_rx = 0;
+    cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0; cen.sw_tx = cen.sw_rx = 0; cen.upd = 0;
     if ((cen.dbg_cfg[6] & 0x8000u) && cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = (uint16_t)(cen.dbg_cfg[5] & ~0x700u);   /* DEBUG: LINK base */
     if (cen.dbg_cfg[6] & 1u) EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[6] & 0x300u));   /* DEBUG */
     for (k = 0; k < 8u; k++) cen.dbg_stat[k] = 0;
@@ -494,6 +495,19 @@ static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
     if (cid == 5 && len >= 4u && p[0] == 0x12) {               /* connection parameter update request: declined */
         unsigned j; for (j = 0; j < 12u; j++) cen.dbg_nlast[j] = j < len ? p[j] : 0;   /* DEBUG: what it asked for */
         cen.dbg_cccds++;
+        if (!(cen.dbg_cfg[0] & 0x10u) && len >= 12u && !cen.upd) {   /* accepted: the update, at an instant 8 events on */
+            unsigned mn = u16(p + 4), mx = u16(p + 6), lat = u16(p + 8), to = u16(p + 10);
+            if (mn >= 6u && mx >= mn && mx <= 3200u && lat < 500u && to >= 10u && to <= 3200u && (uint32_t)to * 4u > (1u + lat) * mx) {
+                uint8_t u[12];
+                r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6);
+                cen.upd_interval = (uint16_t)mx; cen.upd_timeout = (uint16_t)to; cen.upd_instant = (uint16_t)(cn.evt + 8u);
+                u[0] = 0x00; u[1] = 1; u[2] = 0; u[3] = 0; u[4] = (uint8_t)mx; u[5] = (uint8_t)(mx >> 8);
+                u[6] = 0; u[7] = 0;                                 /* latency 0: it answers every event */
+                u[8] = (uint8_t)to; u[9] = (uint8_t)(to >> 8); u[10] = (uint8_t)cen.upd_instant; u[11] = (uint8_t)(cen.upd_instant >> 8);
+                send(3, u, 12); cen.upd = 1;
+                return 1;
+            }
+        }
         if (cen.dbg_cfg[0] & 2u) { r[0] = 0x01; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6); return 1; }   /* command reject */
         if (cen.dbg_cfg[0] & 4u) { r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6); return 1; }   /* accepted (not applied) */
         if (cen.dbg_cfg[0] & 8u) return 1;                       /* no answer */
@@ -608,6 +622,9 @@ static void cen_after_event(int ran)
         conn_end(0x3E); return;
     }
     if ((uint32_t)cn.since_rx * cn.interval * 625u >= (uint32_t)cn.timeout * 10000u) { conn_end(0x08); return; }
+    if (cen.upd && cn.evt == (uint16_t)(cen.upd_instant + 1u)) {   /* the instant's event ran at the old spacing; from here the new one */
+        cn.interval = (uint16_t)(2u * cen.upd_interval); cn.timeout = cen.upd_timeout; ble.interval = cn.interval; ble.updates++; cen.upd = 0;
+    }
     if (cen.map_pending && (uint16_t)(cn.evt - cen.map_instant) < 0x8000u) {   /* the new map, from this event on */
         unsigned i;
         for (i = 0; i < 5u; i++) cn.map[i] = cen.map[i] = cen.new_map[i];
