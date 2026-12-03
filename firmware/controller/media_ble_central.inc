@@ -639,6 +639,12 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         p[k++] = (uint8_t)t; p[k++] = (uint8_t)(t >> 8); p[k++] = cen.pres[4]; p[k++] = cen.pres[1];
         return k;
     }
+    if (n == 4u && q[2] == 0xF4) {                              /* DEBUG: the crystal trim (0..31; SDK default 0x18) */
+        unsigned t = q[3] & 0x1Fu;
+        BIT_SET(0x40021070u, 0x3FFu, t | t << 5);
+        p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF4; p[3] = (uint8_t)(R32(0x40021070u) & 0x1Fu); p[4] = (uint8_t)((R32(0x40021070u) >> 5) & 0x1Fu);
+        return 5;
+    }
     if (n == 7u && q[2] == 0xF2) { unsigned off = (unsigned)(q[3] | q[4] << 8); if (off < 0x1000u && !(off & 1u)) EM16(off) = (uint16_t)(q[5] | q[6] << 8); p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF2; return 3; }
     if (n > 3u || max < 100u || (n == 3u && q[2] > FROST_BLE_CONTROLLER)) return 0;
     if (n == 3u) gp5_bt_set_enabled(q[2]);

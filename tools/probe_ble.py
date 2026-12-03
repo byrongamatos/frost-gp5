@@ -46,7 +46,7 @@ def main():
         time.sleep(.3)
         q=b'\x7e\x23'+(bytes([MODES.index(a.mode)]) if a.mode else b'')
         r=gp5tool.ask(link,q,b'\x7e\x23',2.0)
-        if r is None or len(r)!=64 or r[2]!=1:raise SystemExit('No Bluetooth status; this build may not enable USB audio/BLE')
+        if r is None or len(r)<64 or r[2]!=1:raise SystemExit('No Bluetooth status; this build may not enable USB audio/BLE')
         print(json.dumps(decode(bytes(r)),indent=2))
     finally:link.close()
 
