@@ -192,7 +192,9 @@ static void cen_schedule(uint32_t after)
     uint32_t next;
     cen.role = 0;
     if (ble.state != BLE_SCANNING && ble.state != BLE_INITIATING) cen_scan_start();
-    next = (after + CEN_SCAN_PERIOD) & SLOT_MASK;
+    /* a random 0..7 slots more each time: an advertiser whose interval is a multiple of ours (no advDelay, as the
+     * Chocolate behaves) otherwise stays in the gap between our windows for minutes (30/11 and 03/12) */
+    next = (after + CEN_SCAN_PERIOD + (cen_rand() & 7u)) & SLOT_MASK;
     if (slot_diff(next, slot_now()) < 5) next = (slot_now() + 6u) & SLOT_MASK;
     EM16(CS_SCAN + C_FCNTOFF) = 0;
     EM16(CS_SCAN + C_EVTCNT) = (uint16_t)ble.events;
