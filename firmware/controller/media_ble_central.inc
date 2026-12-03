@@ -108,7 +108,7 @@ static void cen_scan_setup(unsigned format)
     EM16(CS_SCAN + C_CRC0) = 0x5555; EM16(CS_SCAN + C_CRC1) = 0x0055;
     EM16(CS_SCAN + C_FILT) = 0;
     EM16(CS_SCAN + C_HOP) = 0x8027;                             /* the core takes the three channels in turn */
-    EM16(CS_SCAN + C_TXRX) = TXPWR;
+    EM16(CS_SCAN + C_TXRX) = cen.dbg_cfg[1] ? (uint16_t)(cen.dbg_cfg[1] & 0x1Fu) : TXPWR;   /* DEBUG: power index (19 = 0 dBm, 23 = +8 dBm) */
     EM16(CS_SCAN + C_RXWIN) = (uint16_t)(0x8000u | CEN_SCAN_WIN);
     EM16(CS_SCAN + C_TXDESC) = 0;
     EM16(CS_SCAN + C_MINEVT) = 0;
@@ -173,7 +173,7 @@ static void cen_init_start(void)
     EM16(CS_CONN + C_HOP) = (uint16_t)(0x8000u | hop << 8);
     EM16(CS_CONN + C_SYNCL) = (uint16_t)aa; EM16(CS_CONN + C_SYNCH) = (uint16_t)(aa >> 16);
     EM16(CS_CONN + C_CRC0) = (uint16_t)crc; EM16(CS_CONN + C_CRC1) = (uint16_t)(crc >> 16);
-    EM16(CS_CONN + C_TXRX) = TXPWR;
+    EM16(CS_CONN + C_TXRX) = cen.dbg_cfg[1] ? (uint16_t)(cen.dbg_cfg[1] & 0x1Fu) : TXPWR;
     EM16(CS_CONN + C_LINK) = (uint16_t)(0u | 2u << 12);
     for (i = 0; i < 5u; i++) cn.map[i] = cen.map[i];
     set_map(cn.map);
