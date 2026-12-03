@@ -266,7 +266,7 @@ static void cen_link_start(void)
     tx_reset();
     cccd[0] = cccd[1] = 0; ble.midi_notify = 0;
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.req_sent++;
-    cen.midi_handle = cen.cccd_handle = 0; cen.dbg_all = 0; cen.dbg_nh_n = 0;
+    cen.midi_handle = cen.cccd_handle = 0; cen.dbg_all = 0; cen.dbg_nh_n = 0; cen.dbg_cccds = 0;
     cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0; cen.sw_tx = cen.sw_rx = 0;
     if ((cen.dbg_cfg[6] & 0x8000u) && cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = (uint16_t)(cen.dbg_cfg[5] & ~0x700u);   /* DEBUG: LINK base */
     if (cen.dbg_cfg[6] & 1u) EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[6] & 0x300u));   /* DEBUG */
@@ -326,7 +326,6 @@ static void cen_att(const uint8_t *p, unsigned len)
             for (j = 0; j < cen.dbg_nh_n && cen.dbg_nh[j] != h; j++) { }
             if (j == cen.dbg_nh_n && j < 6u) { cen.dbg_nh[j] = (uint16_t)h; cen.dbg_nh_n++; }
             if (j < 6u) cen.dbg_nh_cnt[j]++;
-            for (j = 0; j < 12u; j++) cen.dbg_nlast[j] = j < len ? p[j] : 0;
         }
         return;
     }
@@ -336,7 +335,7 @@ static void cen_att(const uint8_t *p, unsigned len)
             for (i = 2; i + step <= len; i += step) {
                 last = u16(p + i);
                 if (f == 1u && u16(p + i + 2u) == 0x2902 && last != cen.cccd_handle) {
-                    uint8_t w[5] = { 0x52, (uint8_t)last, (uint8_t)(last >> 8), 1, 0 }; l2cap_send(4, w, 5); cen.dbg_cccds++;
+                    uint8_t w[5] = { 0x52, (uint8_t)last, (uint8_t)(last >> 8), 1, 0 }; l2cap_send(4, w, 5);
                 }
             }
             cen.dbg_all_next = (uint16_t)(last + 1u);
@@ -493,6 +492,11 @@ static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
     cen.dbg_last_ll[0] = (uint8_t)cid; cen.dbg_last_ll[1] = len ? p[0] : 0; cen.dbg_last_ll[2] = len > 1u ? p[1] : 0; cen.dbg_last_ll[3] = len > 4u ? p[4] : 0;
     cen.dbg_sig++;
     if (cid == 5 && len >= 4u && p[0] == 0x12) {               /* connection parameter update request: declined */
+        unsigned j; for (j = 0; j < 12u; j++) cen.dbg_nlast[j] = j < len ? p[j] : 0;   /* DEBUG: what it asked for */
+        cen.dbg_cccds++;
+        if (cen.dbg_cfg[0] & 2u) { r[0] = 0x01; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6); return 1; }   /* command reject */
+        if (cen.dbg_cfg[0] & 4u) { r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6); return 1; }   /* accepted (not applied) */
+        if (cen.dbg_cfg[0] & 8u) return 1;                       /* no answer */
         r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 1; r[5] = 0; l2cap_send(5, r, 6); return 1;
     }
     if (cid == 6 && len) return cen_smp(p, len);
