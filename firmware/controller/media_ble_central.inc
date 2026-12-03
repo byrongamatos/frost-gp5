@@ -49,7 +49,7 @@ static struct {
     uint8_t sk[16], sw_tx, sw_rx, tx_dir, rx_dir; uint32_t tx_ctr, rx_ctr;
     uint8_t upd; uint16_t upd_instant, upd_interval, upd_timeout;   /* a connection update we sent, waiting for its instant */   /* the link's cipher, done here (AES-CCM) */
     uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16]; uint16_t dbg_stat[8];
-    uint16_t dbg_all_next; uint8_t dbg_all, dbg_cccds, dbg_nh_n; uint16_t dbg_nh[6]; uint16_t dbg_nh_cnt[6]; uint8_t dbg_nlast[12];
+    uint16_t dbg_all_next, dbg_cl[14]; uint8_t dbg_cl_n, dbg_cl_i, dbg_all, dbg_cccds, dbg_nh_n; uint16_t dbg_nh[6]; uint16_t dbg_nh_cnt[6]; uint8_t dbg_nlast[12];
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
     uint32_t rng;
@@ -335,14 +335,20 @@ static void cen_att(const uint8_t *p, unsigned len)
             unsigned f = p[1], step = f == 1u ? 4u : 18u, last = 0;
             for (i = 2; i + step <= len; i += step) {
                 last = u16(p + i);
-                if (f == 1u && u16(p + i + 2u) == 0x2902 && last != cen.cccd_handle) {
-                    uint8_t w[5] = { 0x52, (uint8_t)last, (uint8_t)(last >> 8), 1, 0 }; l2cap_send(4, w, 5);
-                }
+                if (f == 1u && u16(p + i + 2u) == 0x2902 && last != cen.cccd_handle && cen.dbg_cl_n < 14u) cen.dbg_cl[cen.dbg_cl_n++] = (uint16_t)last;
             }
             cen.dbg_all_next = (uint16_t)(last + 1u);
             if (last && last < 0xFFFFu) { uint8_t r[5] = { 0x04, (uint8_t)cen.dbg_all_next, (uint8_t)(cen.dbg_all_next >> 8), 0xFF, 0xFF }; l2cap_send(4, r, 5); return; }
         }
-        cen.dbg_all = 2; return;                                /* an error response: the end of the table */
+        cen.dbg_all = 3; cen.dbg_cl_i = 0;                      /* the end of the table: write requests, one at a time */
+    }
+    if (cen.dbg_all == 3u) {
+        if (p[0] == 0x13) cen.dbg_cccds++;
+        if (cen.dbg_cl_i < cen.dbg_cl_n) {
+            uint16_t h = cen.dbg_cl[cen.dbg_cl_i++]; uint8_t w[5] = { 0x12, (uint8_t)h, (uint8_t)(h >> 8), (cen.dbg_cfg[0] & 0x20u) ? 2u : 1u, 0 };
+            l2cap_send(4, w, 5); return;
+        }
+        cen.dbg_all = 2; return;
     }
     cen.dbg_att_other++; for (i = 0; i < 8u; i++) cen.dbg_last_att[i] = i < len ? p[i] : 0;
     if (p[0] == 0x1D) { uint8_t c = 0x1E; l2cap_send(4, &c, 1); return; }   /* indication: confirmed */
@@ -372,7 +378,7 @@ static void cen_att(const uint8_t *p, unsigned len)
     case CEN_ATT_ENABLE:
         if (p[0] != 0x13) return;
         cen.att = CEN_ATT_READY; cen.links++; cen.known = 1; cen.fails = 0;
-        if (cen.dbg_cfg[0] & 1u) { uint8_t r[5] = { 0x04, 1, 0, 0xFF, 0xFF }; cen.dbg_all = 1; cen.dbg_cccds = 0; l2cap_send(4, r, 5); }   /* DEBUG */
+        if (cen.dbg_cfg[0] & 1u) { uint8_t r[5] = { 0x04, 1, 0, 0xFF, 0xFF }; cen.dbg_all = 1; cen.dbg_cccds = 0; cen.dbg_cl_n = 0; l2cap_send(4, r, 5); }   /* DEBUG */
         else { uint8_t r[3] = { 0x0A, (uint8_t)cen.midi_handle, (uint8_t)(cen.midi_handle >> 8) }; l2cap_send(4, r, 3); }   /* BLE-MIDI: the central reads it once */
         return;
     default: return;
@@ -494,7 +500,6 @@ static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
     cen.dbg_sig++;
     if (cid == 5 && len >= 4u && p[0] == 0x12) {               /* connection parameter update request: declined */
         unsigned j; for (j = 0; j < 12u; j++) cen.dbg_nlast[j] = j < len ? p[j] : 0;   /* DEBUG: what it asked for */
-        cen.dbg_cccds++;
         if (!(cen.dbg_cfg[0] & 0x10u) && len >= 12u && !cen.upd) {   /* accepted: the update, at an instant 8 events on */
             unsigned mn = u16(p + 4), mx = u16(p + 6), lat = u16(p + 8), to = u16(p + 10);
             if (mn >= 6u && mx >= mn && mx <= 3200u && lat < 500u && to >= 10u && to <= 3200u && (uint32_t)to * 4u > (1u + lat) * mx) {
