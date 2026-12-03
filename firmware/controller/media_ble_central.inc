@@ -48,6 +48,7 @@ static struct {
     uint8_t bond, bond_peer[6], bond_ltk[16], bond_rand[8]; uint16_t bond_ediv;
     uint8_t sk[16], sw_tx, sw_rx, tx_dir, rx_dir; uint32_t tx_ctr, rx_ctr;   /* the link's cipher, done here (AES-CCM) */
     uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16]; uint16_t dbg_stat[8];
+    uint16_t dbg_all_next; uint8_t dbg_all, dbg_cccds, dbg_nh_n; uint16_t dbg_nh[6]; uint16_t dbg_nh_cnt[6]; uint8_t dbg_nlast[12];
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
     uint32_t rng;
@@ -265,7 +266,7 @@ static void cen_link_start(void)
     tx_reset();
     cccd[0] = cccd[1] = 0; ble.midi_notify = 0;
     cen.role = 1; cen.att = CEN_ATT_IDLE; cen.req_sent++;
-    cen.midi_handle = cen.cccd_handle = 0;
+    cen.midi_handle = cen.cccd_handle = 0; cen.dbg_all = 0; cen.dbg_nh_n = 0;
     cen.smp = SMP_IDLE; cen.enc = ENC_OFF; cen.sec_req = 0; cen.smp_reason = 0; cen.sw_tx = cen.sw_rx = 0;
     if ((cen.dbg_cfg[6] & 0x8000u) && cen.dbg_cfg[5]) EM16(CS_CONN + C_LINK) = (uint16_t)(cen.dbg_cfg[5] & ~0x700u);   /* DEBUG: LINK base */
     if (cen.dbg_cfg[6] & 1u) EM16(CS_CONN + C_LINK) = (uint16_t)(EM16(CS_CONN + C_LINK) | (cen.dbg_cfg[6] & 0x300u));   /* DEBUG */
@@ -320,7 +321,28 @@ static void cen_att(const uint8_t *p, unsigned len)
     if (p[0] == 0x1B) {                                         /* handle value notification */
         if (len > 3u && cen.att == CEN_ATT_READY && u16(p + 1) == cen.midi_handle) { cen.notifications++; midi_in(p + 3, len - 3u); }
         else cen.dbg_notify_other++;
+        if (len >= 3u) {                                        /* DEBUG: every notifying handle, and its last value */
+            unsigned h = u16(p + 1), j;
+            for (j = 0; j < cen.dbg_nh_n && cen.dbg_nh[j] != h; j++) { }
+            if (j == cen.dbg_nh_n && j < 6u) { cen.dbg_nh[j] = (uint16_t)h; cen.dbg_nh_n++; }
+            if (j < 6u) cen.dbg_nh_cnt[j]++;
+            for (j = 0; j < 12u; j++) cen.dbg_nlast[j] = j < len ? p[j] : 0;
+        }
         return;
+    }
+    if (cen.dbg_all == 1u) {                                    /* DEBUG: notifications on for every CCCD in the table */
+        if (p[0] == 0x05 && len >= 6u) {
+            unsigned f = p[1], step = f == 1u ? 4u : 18u, last = 0;
+            for (i = 2; i + step <= len; i += step) {
+                last = u16(p + i);
+                if (f == 1u && u16(p + i + 2u) == 0x2902 && last != cen.cccd_handle) {
+                    uint8_t w[5] = { 0x52, (uint8_t)last, (uint8_t)(last >> 8), 1, 0 }; l2cap_send(4, w, 5); cen.dbg_cccds++;
+                }
+            }
+            cen.dbg_all_next = (uint16_t)(last + 1u);
+            if (last && last < 0xFFFFu) { uint8_t r[5] = { 0x04, (uint8_t)cen.dbg_all_next, (uint8_t)(cen.dbg_all_next >> 8), 0xFF, 0xFF }; l2cap_send(4, r, 5); return; }
+        }
+        cen.dbg_all = 2; return;                                /* an error response: the end of the table */
     }
     cen.dbg_att_other++; for (i = 0; i < 8u; i++) cen.dbg_last_att[i] = i < len ? p[i] : 0;
     if (p[0] == 0x1D) { uint8_t c = 0x1E; l2cap_send(4, &c, 1); return; }   /* indication: confirmed */
@@ -350,7 +372,8 @@ static void cen_att(const uint8_t *p, unsigned len)
     case CEN_ATT_ENABLE:
         if (p[0] != 0x13) return;
         cen.att = CEN_ATT_READY; cen.links++; cen.known = 1; cen.fails = 0;
-        { uint8_t r[3] = { 0x0A, (uint8_t)cen.midi_handle, (uint8_t)(cen.midi_handle >> 8) }; l2cap_send(4, r, 3); }   /* BLE-MIDI: the central reads it once */
+        if (cen.dbg_cfg[0] & 1u) { uint8_t r[5] = { 0x04, 1, 0, 0xFF, 0xFF }; cen.dbg_all = 1; cen.dbg_cccds = 0; l2cap_send(4, r, 5); }   /* DEBUG */
+        else { uint8_t r[3] = { 0x0A, (uint8_t)cen.midi_handle, (uint8_t)(cen.midi_handle >> 8) }; l2cap_send(4, r, 3); }   /* BLE-MIDI: the central reads it once */
         return;
     default: return;
     }
@@ -639,6 +662,13 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         for (i = 0; i < 16u; i++) p[k++] = cen.skd[i];
         for (i = 0; i < 8u; i++) p[k++] = cen.iv[i];
         p[k++] = (uint8_t)t; p[k++] = (uint8_t)(t >> 8); p[k++] = cen.pres[4]; p[k++] = cen.pres[1];
+        return k;
+    }
+    if (n == 3u && q[2] == 0xF5) {                              /* DEBUG: the notifying handles */
+        p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF5; k = 3;
+        p[k++] = cen.dbg_all; p[k++] = cen.dbg_cccds; p[k++] = cen.dbg_nh_n;
+        for (i = 0; i < 6u; i++) { p[k++] = (uint8_t)cen.dbg_nh[i]; p[k++] = (uint8_t)(cen.dbg_nh[i] >> 8); p[k++] = (uint8_t)cen.dbg_nh_cnt[i]; p[k++] = (uint8_t)(cen.dbg_nh_cnt[i] >> 8); }
+        for (i = 0; i < 12u; i++) p[k++] = cen.dbg_nlast[i];
         return k;
     }
     if (n == 4u && q[2] == 0xF4) {                              /* DEBUG: the crystal trim (0..31; SDK default 0x18) */
