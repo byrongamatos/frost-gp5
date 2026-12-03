@@ -75,7 +75,7 @@ def apply(stage,source):
             s=replace(s,'    plog(0x82, (uint32_t)p[0] << 16 | (len > 1 ? p[1] : 0) << 8 | len);   /* debug: LL control in: opcode, 2nd byte, length */',
                 '    for (unsigned j = 0; j < 4u; j++) cen.dbg_last_ll[j] = j < len ? p[j] : 0;\n    if (cen.role && cen_ll(p, len)) return;')
             s=replace(s,'        if (stat & 0x1Eu) { ble.rx_err++; continue; }',
-                '        if (stat & 0x10u) cen.mic_err++;\n        if (cen.role) { for (unsigned j = 0; j < 7u; j++) if (stat & (1u << j)) cen.dbg_stat[j]++; if (!(stat & 0x7Fu)) cen.dbg_stat[7]++; }\n        if (stat & 0x1Eu) { ble.rx_err++; continue; }')
+                '        if (cen.role && cen.att == CEN_ATT_READY && (ph >> 8) && ((ph & 3u) != 1u || (ph >> 8))) { uint8_t *e = cen.dbg_ring[cen.dbg_ring_n++ % 16u]; e[0] = (uint8_t)stat; e[1] = (uint8_t)ph; e[2] = (uint8_t)(ph >> 8); for (unsigned j = 0; j < 5u; j++) e[3 + j] = buf[j]; }\n        if (stat & 0x10u) cen.mic_err++;\n        if (cen.role) { for (unsigned j = 0; j < 7u; j++) if (stat & (1u << j)) cen.dbg_stat[j]++; if (!(stat & 0x7Fu)) cen.dbg_stat[7]++; }\n        if (stat & 0x1Eu) { ble.rx_err++; continue; }')
             s=replace(s,'    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */',
                 '    if (plen > len - 4u) return;                                /* fragmented: not with a 23-byte MTU */\n    if (cen.role && cid != 4 && cen_l2cap(cid, p + 4, plen)) return;')
             s=replace(s,'    if (lst_n && lst[lst_n - 1u] < TXD_EMPTY && empty_busy != 3u) {',

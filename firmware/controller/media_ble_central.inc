@@ -49,6 +49,7 @@ static struct {
     uint8_t sk[16], sw_tx, sw_rx, tx_dir, rx_dir; uint32_t tx_ctr, rx_ctr;
     uint8_t upd; uint16_t upd_instant, upd_interval, upd_timeout;   /* a connection update we sent, waiting for its instant */   /* the link's cipher, done here (AES-CCM) */
     uint16_t dbg_cfg[8]; uint8_t dbg_enc_max, dbg_cs[16]; uint16_t dbg_stat[8];
+    uint8_t dbg_ring[16][8]; uint16_t dbg_ring_n;
     uint16_t dbg_all_next, dbg_cl[14]; uint8_t dbg_cl_n, dbg_cl_i, dbg_all, dbg_cccds, dbg_nh_n; uint16_t dbg_nh[6]; uint16_t dbg_nh_cnt[6]; uint8_t dbg_nlast[12];
     uint32_t dbg_notify_other, dbg_att_other; uint8_t dbg_last_att[8], dbg_last_ll[4], dbg_last_notify[8], dbg_sig;
     uint16_t errors, recoveries;         /* the core's error types seen (BLE + 0x60), restarts after one */
@@ -695,6 +696,11 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         p[k++] = cen.dbg_all; p[k++] = cen.dbg_cccds; p[k++] = cen.dbg_nh_n;
         for (i = 0; i < 6u; i++) { p[k++] = (uint8_t)cen.dbg_nh[i]; p[k++] = (uint8_t)(cen.dbg_nh[i] >> 8); p[k++] = (uint8_t)cen.dbg_nh_cnt[i]; p[k++] = (uint8_t)(cen.dbg_nh_cnt[i] >> 8); }
         for (i = 0; i < 12u; i++) p[k++] = cen.dbg_nlast[i];
+        return k;
+    }
+    if (n == 3u && q[2] == 0xF6) {                              /* DEBUG: the last 16 non-empty packets received, raw */
+        p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF6; p[3] = (uint8_t)cen.dbg_ring_n; p[4] = (uint8_t)(cen.dbg_ring_n >> 8); k = 5;
+        for (i = 0; i < 11u; i++) { unsigned j, e = (cen.dbg_ring_n + 16u - 11u + i) % 16u; for (j = 0; j < 8u; j++) p[k++] = cen.dbg_ring[e][j]; }
         return k;
     }
     if (n == 4u && q[2] == 0xF4) {                              /* DEBUG: the crystal trim (0..31; SDK default 0x18) */
