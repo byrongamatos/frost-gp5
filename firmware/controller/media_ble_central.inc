@@ -703,6 +703,14 @@ unsigned frost_ble_host(const uint8_t *q, unsigned n, uint8_t *p, unsigned max)
         for (i = 0; i < 11u; i++) { unsigned j, e = (cen.dbg_ring_n + 16u - 11u + i) % 16u; for (j = 0; j < 8u; j++) p[k++] = cen.dbg_ring[e][j]; }
         return k;
     }
+    if ((n == 7u || n == 11u) && q[2] == 0xF7) {                /* DEBUG: F7 a0..a3 [v0..v3] read / write 32 bits at a peripheral address (0x4000xxxx) */
+        uint32_t a = (uint32_t)q[3] | (uint32_t)q[4] << 8 | (uint32_t)q[5] << 16 | (uint32_t)q[6] << 24, v;
+        if ((a & 0xFFF00003u) != 0x40000000u) return 0;
+        if (n == 11u) R32(a) = (uint32_t)q[7] | (uint32_t)q[8] << 8 | (uint32_t)q[9] << 16 | (uint32_t)q[10] << 24;
+        v = R32(a);
+        p[0] = 0x7e; p[1] = 0x23; p[2] = 0xF7; p[3] = (uint8_t)v; p[4] = (uint8_t)(v >> 8); p[5] = (uint8_t)(v >> 16); p[6] = (uint8_t)(v >> 24);
+        return 7;
+    }
     if (n == 4u && q[2] == 0xF4) {                              /* DEBUG: the crystal trim (0..31; SDK default 0x18) */
         unsigned t = q[3] & 0x1Fu;
         BIT_SET(0x40021070u, 0x3FFu, t | t << 5);

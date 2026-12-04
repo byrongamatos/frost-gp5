@@ -48,7 +48,15 @@ def apply(stage,source):
             s=replace(s,'void ble_poll(void);','void gp5_bt_set_enabled(int on);\nvoid ble_poll(void);')
             # Controller mode (media_ble_central.inc): scanning and initiating follow the upstream states.
             s=replace(s,'BLE_CONNECTED = 2 };','BLE_CONNECTED = 2, BLE_SCANNING = 3, BLE_INITIATING = 4 };')
+        if name=='bt/radio.c':
+            # Range: stock Valeton V1.0.6 (@0x842fa) ends with radio register 0x32 bit 4 set, bit 3 clear (0x13)
+            s=replace(s,'    rf_wr(0x32, 0x001B);\n    R16(0x4000C898u) = 0x018C;\n',
+                '    rf_wr(0x32, 0x001B);\n    R16(0x4000C898u) = 0x018C;\n    rf_wr(0x32, (uint16_t)((rf_rd(0x32) | 0x10u) & ~0x08u));\n')
         if name=='bt/ble.c':
+            # Range: the modem as stock Valeton V1.0.6 sets it (rf_init @0x8464e..0x846ec); OpenGP5 has the SDK's values
+            s=replace(s,'    R32(MDM_B + 0x844) = 0x37;\n','    R32(MDM_B + 0x840) = 0x40B0u;\n    R32(MDM_B + 0x844) = 0x37;\n')
+            s=replace(s,'R32(MDM_C + 0x40) = 0x41;','R32(MDM_C + 0x40) = 0x48;')
+            s=replace(s,'    R32(MDM_C + 0x04) = 0x50C0;\n','    R32(MDM_C + 0x04) = 0x1868;\n    R32(MDM_C + 0x08) = 0x3949;\n')
             s=replace(s,'int ble_start(const uint8_t addr[6]',
                 'static unsigned frost_ble_ready;\nint ble_start(const uint8_t addr[6]')
             # Initialize RF before audio starts, but wait for saved settings
