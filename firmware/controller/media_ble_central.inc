@@ -447,7 +447,7 @@ static int cen_smp(const uint8_t *p, unsigned len)
     uint8_t r[17], c[16];
     unsigned i;
     switch (p[0]) {
-    case 0x0B: cen.sec_req = 1; if (!(cen.dbg_cfg[6] & 1u)) cen_security(); return 1;       /* security request */
+    case 0x0B: cen.sec_req = 1; if (cen.dbg_cfg[6] & 2u) cen_security();   /* ignored by default: the Chocolate hangs up after pairing */ return 1;       /* security request */
     case 0x02:                                                  /* pairing response */
         if (cen.smp != SMP_WAIT_RSP || len < 7u) return 1;
         for (i = 0; i < 7u; i++) cen.pres[i] = p[i];
