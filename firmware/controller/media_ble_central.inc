@@ -501,7 +501,7 @@ static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
     cen.dbg_sig++;
     if (cid == 5 && len >= 4u && p[0] == 0x12) {               /* connection parameter update request: declined */
         unsigned j; for (j = 0; j < 12u; j++) cen.dbg_nlast[j] = j < len ? p[j] : 0;   /* DEBUG: what it asked for */
-        if (!(cen.dbg_cfg[0] & 0x10u) && len >= 12u && !cen.upd) {   /* accepted: the update, at an instant 8 events on */
+        if ((cen.dbg_cfg[0] & 0x40u) && len >= 12u && !cen.upd) {   /* off by default: the Chocolate only sends MIDI after a Command Reject */   /* accepted: the update, at an instant 8 events on */
             unsigned mn = u16(p + 4), mx = u16(p + 6), lat = u16(p + 8), to = u16(p + 10);
             if (mn >= 6u && mx >= mn && mx <= 3200u && lat < 500u && to >= 10u && to <= 3200u && (uint32_t)to * 4u > (1u + lat) * mx) {
                 uint8_t u[12];
@@ -514,7 +514,7 @@ static int cen_l2cap(unsigned cid, const uint8_t *p, unsigned len)
                 return 1;
             }
         }
-        if (cen.dbg_cfg[0] & 2u) { r[0] = 0x01; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6); return 1; }   /* command reject */
+        if (!(cen.dbg_cfg[0] & 0x0Cu)) { r[0] = 0x01; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6); return 1; }   /* command reject */
         if (cen.dbg_cfg[0] & 4u) { r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 0; r[5] = 0; l2cap_send(5, r, 6); return 1; }   /* accepted (not applied) */
         if (cen.dbg_cfg[0] & 8u) return 1;                       /* no answer */
         r[0] = 0x13; r[1] = p[1]; r[2] = 2; r[3] = 0; r[4] = 1; r[5] = 0; l2cap_send(5, r, 6); return 1;
